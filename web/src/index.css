@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Warm palette. Light is the base; `.dark` on <html> switches it. */
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-background: #fbfaf8;
+  --color-foreground: #131315;
+  --color-card: #ffffff;
+  --color-primary: #131315;
+  --color-primary-foreground: #f2efe9;
+  --color-secondary: #f0eeea;
+  --color-muted-foreground: #56544f;
+  --color-border: #e2ded7;
+  --color-ring: #56544f;
+}
+
+:root {
+  color-scheme: light;
+}
+
+.dark {
+  color-scheme: dark;
+  --color-background: #0d0d0e;
+  --color-foreground: #f2efe9;
+  --color-card: #161617;
+  --color-primary: #f2efe9;
+  --color-primary-foreground: #131315;
+  --color-secondary: #28282a;
+  --color-muted-foreground: #9a9a94;
+  --color-border: #2c2c2e;
+  --color-ring: #9a9a94;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+}
