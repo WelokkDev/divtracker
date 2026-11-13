@@ -5,7 +5,7 @@ x-app: &app
   image: divtracker-app
   environment:
     DATABASE_URL: postgresql+psycopg://divtracker:divtracker@db:5432/divtracker
-    MARKET_PROVIDER: ${MARKET_PROVIDER:-demo}
+    MARKET_PROVIDER: demo
   depends_on:
     db:
       condition: service_healthy

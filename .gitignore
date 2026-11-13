@@ -10,6 +10,9 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
+# Your own market data providers. The repo ships only `demo`.
+backend/providers/
+
 # node
 web/node_modules/
 web/dist/
