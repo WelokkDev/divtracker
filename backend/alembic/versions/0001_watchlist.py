@@ -1,4 +1,4 @@
-"""Instruments, quotes, and watchlists."""
+"""Instruments, provider symbols, quotes, and watchlists."""
 
 import sqlalchemy as sa
 from alembic import op
@@ -18,6 +18,16 @@ def upgrade() -> None:
         sa.CheckConstraint("currency IN ('USD', 'CAD')"),
         sa.CheckConstraint("symbol_id = symbol || '_' || currency"),
     )
+    op.create_table(
+        "provider_symbols",
+        sa.Column("provider", sa.String(), primary_key=True),
+        sa.Column(
+            "symbol_id", sa.String(), sa.ForeignKey("instruments.symbol_id"), primary_key=True
+        ),
+        sa.Column("provider_symbol", sa.String(), nullable=False),
+        sa.UniqueConstraint("provider", "provider_symbol"),
+    )
+    op.create_index("ix_provider_symbols_symbol_id", "provider_symbols", ["symbol_id"])
     op.create_table(
         "quotes",
         sa.Column(
@@ -51,4 +61,5 @@ def downgrade() -> None:
     op.drop_table("watchlist_items")
     op.drop_table("watchlists")
     op.drop_table("quotes")
+    op.drop_table("provider_symbols")
     op.drop_table("instruments")

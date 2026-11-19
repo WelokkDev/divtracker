@@ -3,7 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import Instrument, Watchlist, WatchlistItem
+from app.models import Instrument, ProviderSymbol, Watchlist, WatchlistItem
 
 
 def _instrument(symbol: str, currency: str) -> Instrument:
@@ -25,6 +25,22 @@ def test_symbol_is_uppercase_and_not_empty(session: Session, symbol: str) -> Non
 
 def test_currency_is_usd_or_cad(session: Session) -> None:
     session.add(_instrument("ABC", "EUR"))
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+def test_a_provider_ticker_belongs_to_one_instrument(session: Session) -> None:
+    session.add_all([_instrument("ABC", "USD"), _instrument("ABC", "CAD")])
+    session.flush()
+    session.add_all(
+        [
+            ProviderSymbol(provider="demo", symbol_id="ABC_USD", provider_symbol="ABC"),
+            ProviderSymbol(provider="other", symbol_id="ABC_CAD", provider_symbol="ABC"),
+        ]
+    )
+    session.flush()
+
+    session.add(ProviderSymbol(provider="demo", symbol_id="ABC_CAD", provider_symbol="ABC"))
     with pytest.raises(IntegrityError):
         session.flush()
 

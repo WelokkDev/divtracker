@@ -35,6 +35,7 @@ services:
   worker:
     <<: *app
     command: ["python", "-m", "app.worker.main"]
+    restart: unless-stopped
 
 volumes:
   db-data:
