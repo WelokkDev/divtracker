@@ -1,5 +1,4 @@
 from collections.abc import Iterator
-from pathlib import Path
 
 import pytest
 from alembic import command
@@ -9,10 +8,10 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
+from app.db import ALEMBIC_INI
 
 DEV_URL = make_url(get_settings().database_url)
 TEST_URL = DEV_URL.set(database=f"{DEV_URL.database}_test")
-ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 
 
 def _run_as_admin(sql: str) -> None:

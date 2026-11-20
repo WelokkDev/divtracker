@@ -5,6 +5,8 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.adapters.market.base import Listing, MarketProvider
+from app.db import upsert
+from app.instruments.identity import make_symbol_id
 from app.instruments.quotes import refresh_quotes
 from app.models import Instrument, ProviderSymbol
 
@@ -17,7 +19,7 @@ def ensure_instrument(session: Session, provider: MarketProvider, listing: Listi
     A new instrument gets its first quote here, so every caller must be allowed to call the
     provider: a POST, a worker job, or the seed.
     """
-    symbol_id = f"{listing.symbol}_{listing.currency}"
+    symbol_id = make_symbol_id(listing.symbol, listing.currency)
     created = session.execute(
         insert(Instrument)
         .values(
@@ -77,12 +79,9 @@ def provider_symbols(session: Session, provider: MarketProvider) -> dict[str, st
 
 
 def _map(session: Session, provider_key: str, symbol_id: str, provider_symbol: str) -> None:
-    stmt = insert(ProviderSymbol).values(
-        provider=provider_key, symbol_id=symbol_id, provider_symbol=provider_symbol
-    )
-    session.execute(
-        stmt.on_conflict_do_update(
-            index_elements=[ProviderSymbol.provider, ProviderSymbol.symbol_id],
-            set_={"provider_symbol": stmt.excluded.provider_symbol},
-        )
+    upsert(
+        session,
+        ProviderSymbol,
+        [{"provider": provider_key, "symbol_id": symbol_id, "provider_symbol": provider_symbol}],
+        keys=["provider", "symbol_id"],
     )

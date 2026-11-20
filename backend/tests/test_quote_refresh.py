@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.adapters.market.base import Listing, MarketProvider
 from app.adapters.market.demo import DemoProvider
+from app.instruments.identity import split_symbol_id
 from app.instruments.quotes import refresh_quotes
 from app.instruments.registry import provider_symbols
 from app.models import Instrument, ProviderSymbol, Quote
@@ -12,7 +13,7 @@ from app.models import Instrument, ProviderSymbol, Quote
 
 def _add(session: Session, *symbol_ids: str) -> None:
     for symbol_id in symbol_ids:
-        symbol, _, currency = symbol_id.rpartition("_")
+        symbol, currency = split_symbol_id(symbol_id)
         session.add(Instrument(symbol_id=symbol_id, symbol=symbol, currency=currency))
     session.flush()
 

@@ -14,6 +14,8 @@
   --color-muted-foreground: #56544f;
   --color-border: #e2ded7;
   --color-ring: #56544f;
+  --color-positive: #15803d;
+  --color-negative: #c62828;
 }
 
 :root {
@@ -31,6 +33,8 @@
   --color-muted-foreground: #9a9a94;
   --color-border: #2c2c2e;
   --color-ring: #9a9a94;
+  --color-positive: #22c55e;
+  --color-negative: #ef4444;
 }
 
 @layer base {

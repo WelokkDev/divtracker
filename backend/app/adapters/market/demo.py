@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from decimal import Decimal
 
 from app.adapters.market.base import Listing, MarketProvider, ProviderQuote
+from app.instruments.identity import make_symbol_id
 
 CENT = Decimal("0.01")
 
@@ -32,7 +33,7 @@ def _fraction(text: str) -> Decimal:
 
 
 def _quote(listing: Listing) -> ProviderQuote:
-    symbol_id = f"{listing.symbol}_{listing.currency}"
+    symbol_id = make_symbol_id(listing.symbol, listing.currency)
     price = (10 + 100 * _fraction(symbol_id)).quantize(CENT)
     change = (_fraction(f"{symbol_id} change") - Decimal("0.5")) * Decimal("0.04")
     return ProviderQuote(price=price, previous_close=(price * (1 + change)).quantize(CENT))

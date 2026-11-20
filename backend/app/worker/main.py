@@ -1,7 +1,6 @@
 import logging
 import sys
 from datetime import UTC, datetime
-from pathlib import Path
 
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
@@ -12,11 +11,9 @@ from sqlalchemy import Connection
 from app.adapters.market.base import MarketProvider
 from app.adapters.market.loader import load_provider
 from app.config import get_settings
-from app.db import SessionLocal, engine
+from app.db import ALEMBIC_INI, SessionLocal, engine
 from app.instruments.quotes import refresh_quotes
 from app.instruments.registry import provider_symbols
-
-ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
 
 logger = logging.getLogger("divtracker.worker")
 

@@ -1,10 +1,10 @@
 from collections.abc import Mapping
 from datetime import UTC, datetime
 
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.adapters.market.base import MarketProvider
+from app.db import upsert
 from app.models import Quote
 
 
@@ -28,15 +28,5 @@ def refresh_quotes(session: Session, provider: MarketProvider, targets: Mapping[
         for provider_symbol, symbol_id in targets.items()
         for quote in [quotes.get(provider_symbol)]
     ]
-    stmt = insert(Quote).values(rows)
-    session.execute(
-        stmt.on_conflict_do_update(
-            index_elements=[Quote.symbol_id],
-            set_={
-                "price": stmt.excluded.price,
-                "previous_close": stmt.excluded.previous_close,
-                "updated_at": stmt.excluded.updated_at,
-            },
-        )
-    )
+    upsert(session, Quote, rows, keys=["symbol_id"])
     return sum(1 for row in rows if row["price"] is not None)

@@ -11,16 +11,40 @@ export class ApiError extends Error {
   }
 }
 
+export const decimal = z.string().regex(/^-?\d+(\.\d+)?$/);
+
 const errorBody = z.object({ detail: z.string() });
 
-export async function getJson<T extends z.ZodType>(path: string, schema: T): Promise<z.output<T>> {
-  const response = await fetch(`/api${path}`);
+async function send(method: string, path: string, body?: unknown): Promise<Response> {
+  const response = await fetch(
+    `/api${path}`,
+    body === undefined
+      ? { method }
+      : { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+  );
   if (!response.ok) {
-    const body = errorBody.safeParse(await response.json().catch(() => null));
+    const error = errorBody.safeParse(await response.json().catch(() => null));
     throw new ApiError(
       response.status,
-      body.success ? body.data.detail : "The server did not say what went wrong.",
+      error.success ? error.data.detail : "The server did not say what went wrong.",
     );
   }
-  return schema.parse(await response.json());
+  return response;
+}
+
+export async function getJson<T extends z.ZodType>(path: string, schema: T): Promise<z.output<T>> {
+  return schema.parse(await (await send("GET", path)).json());
+}
+
+export async function sendJson<T extends z.ZodType>(
+  method: "POST" | "PUT",
+  path: string,
+  body: unknown,
+  schema: T,
+): Promise<z.output<T>> {
+  return schema.parse(await (await send(method, path, body)).json());
+}
+
+export async function sendDelete(path: string): Promise<void> {
+  await send("DELETE", path);
 }

@@ -3,11 +3,12 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.instruments.identity import make_symbol_id
 from app.models import Instrument, ProviderSymbol, Watchlist, WatchlistItem
 
 
 def _instrument(symbol: str, currency: str) -> Instrument:
-    return Instrument(symbol_id=f"{symbol}_{currency}", symbol=symbol, currency=currency)
+    return Instrument(symbol_id=make_symbol_id(symbol, currency), symbol=symbol, currency=currency)
 
 
 def test_symbol_id_is_symbol_and_currency(session: Session) -> None:

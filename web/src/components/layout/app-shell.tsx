@@ -9,6 +9,7 @@ import {
   Upload,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { DemoBanner } from "@/components/layout/demo-banner";
 
 const NAV_ITEMS = [
   { label: "Holdings", to: "/holdings", icon: LayoutDashboard },
@@ -49,6 +50,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       <main className="min-w-0 flex-1 pb-[calc(4rem+env(safe-area-inset-bottom))] lg:ml-60 lg:pb-0">
+        <DemoBanner />
         <div className="p-4 lg:p-6">{children}</div>
       </main>
 
