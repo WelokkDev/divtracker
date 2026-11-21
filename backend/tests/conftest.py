@@ -3,12 +3,16 @@ from collections.abc import Iterator
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
+from app.adapters.market.demo import DemoProvider
+from app.adapters.market.loader import get_provider
 from app.config import get_settings
-from app.db import ALEMBIC_INI
+from app.db import ALEMBIC_INI, get_session
+from app.main import app
 
 DEV_URL = make_url(get_settings().database_url)
 TEST_URL = DEV_URL.set(database=f"{DEV_URL.database}_test")
@@ -51,3 +55,25 @@ def session(engine: Engine) -> Iterator[Session]:
         with Session(bind=connection, join_transaction_mode="create_savepoint") as session:
             yield session
         transaction.rollback()
+
+
+@pytest.fixture
+def demo() -> DemoProvider:
+    return DemoProvider()
+
+
+@pytest.fixture
+def client(session: Session, demo: DemoProvider) -> Iterator[TestClient]:
+    """The API on the test session. A failed request rolls back, as a real one does."""
+
+    def request_session() -> Iterator[Session]:
+        try:
+            yield session
+        except Exception:
+            session.rollback()
+            raise
+
+    app.dependency_overrides[get_session] = request_session
+    app.dependency_overrides[get_provider] = lambda: demo
+    yield TestClient(app)
+    app.dependency_overrides.clear()

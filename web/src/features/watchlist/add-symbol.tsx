@@ -1,5 +1,4 @@
 import { type FormEvent, useState } from "react";
-import { ApiError } from "@/api/client";
 import { type Listing, useLookup } from "@/api/market";
 import { useAddItem } from "@/api/watchlist";
 import { SymbolLabel } from "@/components/symbol-label";
@@ -72,11 +71,7 @@ export function AddSymbol({ watchlistId }: { watchlistId: number }) {
         </ul>
       )}
 
-      <ErrorText>
-        {error instanceof ApiError && error.status === 409
-          ? "Already on this watchlist."
-          : error?.message}
-      </ErrorText>
+      <ErrorText>{error?.message}</ErrorText>
     </div>
   );
 }

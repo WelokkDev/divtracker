@@ -18,7 +18,7 @@ services:
       POSTGRES_PASSWORD: divtracker
       POSTGRES_DB: divtracker
     ports:
-      - "${DB_PORT:-5432}:5432"
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
@@ -30,7 +30,7 @@ services:
   api:
     <<: *app
     ports:
-      - "${APP_PORT:-8000}:8000"
+      - "127.0.0.1:${APP_PORT:-8000}:8000"
 
   worker:
     <<: *app

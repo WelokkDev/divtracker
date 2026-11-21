@@ -43,6 +43,7 @@ class DemoProvider(MarketProvider):
     key = "demo"
     name = "Demo"
     example = "MAPL"
+    synthetic = True
 
     def lookup(self, symbol: str) -> list[Listing]:
         return [listing for listing in LISTINGS.values() if listing.symbol == symbol]

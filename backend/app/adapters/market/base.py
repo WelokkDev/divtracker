@@ -41,6 +41,8 @@ class MarketProvider(ABC):
     """Shown in the UI."""
     example: ClassVar[str]
     """A ticker this provider knows. The contract tests look it up."""
+    synthetic: ClassVar[bool] = False
+    """True when the data is made up. The UI then says so."""
 
     @abstractmethod
     def lookup(self, symbol: str) -> list[Listing]:

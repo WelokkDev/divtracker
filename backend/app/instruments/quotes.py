@@ -1,11 +1,19 @@
 from collections.abc import Mapping
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
 from app.adapters.market.base import MarketProvider
 from app.db import upsert
 from app.models import Quote
+
+
+def day_change(price: Decimal | None, previous_close: Decimal | None) -> Decimal | None:
+    """The day's change as a fraction to four places. Unknown without both prices."""
+    if price is None or not previous_close:
+        return None
+    return ((price - previous_close) / previous_close).quantize(Decimal("0.0001")) + 0
 
 
 def refresh_quotes(session: Session, provider: MarketProvider, targets: Mapping[str, str]) -> int:

@@ -13,13 +13,31 @@ from app.models import Instrument, ProviderSymbol
 logger = logging.getLogger(__name__)
 
 
+class ListingTaken(Exception):
+    """The provider's ticker already belongs to the instrument `symbol_id`."""
+
+    def __init__(self, symbol_id: str) -> None:
+        super().__init__(symbol_id)
+        self.symbol_id = symbol_id
+
+
 def ensure_instrument(session: Session, provider: MarketProvider, listing: Listing) -> str:
     """The only way an instrument is created. Returns its `symbol_id`.
 
     A new instrument gets its first quote here, so every caller must be allowed to call the
-    provider: a POST, a worker job, or the seed.
+    provider: a POST, a worker job, or the seed. If that quote fails, the instrument is kept
+    and the next refresh prices it.
     """
     symbol_id = make_symbol_id(listing.symbol, listing.currency)
+    owner = session.scalar(
+        select(ProviderSymbol.symbol_id).where(
+            ProviderSymbol.provider == provider.key,
+            ProviderSymbol.provider_symbol == listing.provider_symbol,
+            ProviderSymbol.symbol_id != symbol_id,
+        )
+    )
+    if owner is not None:
+        raise ListingTaken(owner)
     created = session.execute(
         insert(Instrument)
         .values(
@@ -33,8 +51,23 @@ def ensure_instrument(session: Session, provider: MarketProvider, listing: Listi
     ).first()
     _map(session, provider.key, symbol_id, listing.provider_symbol)
     if created:
-        refresh_quotes(session, provider, {listing.provider_symbol: symbol_id})
+        try:
+            with session.begin_nested():
+                refresh_quotes(session, provider, {listing.provider_symbol: symbol_id})
+        except Exception as exc:
+            logger.warning("no first quote for %s from %s: %s", symbol_id, provider.name, exc)
     return symbol_id
+
+
+def find_listing(provider: MarketProvider, symbol: str, currency: str) -> Listing | None:
+    return next(
+        (
+            listing
+            for listing in provider.lookup(symbol)
+            if (listing.symbol, listing.currency) == (symbol, currency)
+        ),
+        None,
+    )
 
 
 def provider_symbols(session: Session, provider: MarketProvider) -> dict[str, str]:
@@ -58,14 +91,7 @@ def provider_symbols(session: Session, provider: MarketProvider) -> dict[str, st
     ).all()
     for symbol_id, symbol, currency in unmapped:
         try:
-            listing = next(
-                (
-                    listing
-                    for listing in provider.lookup(symbol)
-                    if (listing.symbol, listing.currency) == (symbol, currency)
-                ),
-                None,
-            )
+            listing = find_listing(provider, symbol, currency)
             if listing is None:
                 logger.warning("%s is not listed by %s", symbol_id, provider.name)
                 continue
