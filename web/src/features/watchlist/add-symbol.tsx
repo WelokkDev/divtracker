@@ -34,7 +34,7 @@ export function AddSymbol({ watchlistId }: { watchlistId: number }) {
       <form onSubmit={search} className="flex max-w-sm gap-2">
         <Input
           aria-label="Ticker"
-          placeholder="Exact ticker, e.g. MAPL"
+          placeholder="Exact ticker"
           autoComplete="off"
           spellCheck={false}
           value={ticker}

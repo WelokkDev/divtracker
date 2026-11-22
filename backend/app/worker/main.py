@@ -51,6 +51,7 @@ def main() -> None:
         minutes=settings.quote_refresh_minutes,
         args=[provider],
         next_run_time=datetime.now(UTC),
+        misfire_grace_time=None,
     )
     logger.info("worker started with %s", provider.name)
     try:

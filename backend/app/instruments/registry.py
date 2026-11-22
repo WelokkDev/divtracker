@@ -1,6 +1,7 @@
 import logging
+from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -8,7 +9,7 @@ from app.adapters.market.base import Listing, MarketProvider
 from app.db import upsert
 from app.instruments.identity import make_symbol_id
 from app.instruments.quotes import refresh_quotes
-from app.models import Instrument, ProviderSymbol
+from app.models import Instrument, ProviderSymbol, Quote
 
 logger = logging.getLogger(__name__)
 
@@ -74,8 +75,8 @@ def provider_symbols(session: Session, provider: MarketProvider) -> dict[str, st
     """Every instrument's ticker at `provider`, as `provider_symbol: symbol_id`.
 
     An instrument not yet mapped for this provider is looked up and mapped to the listing with
-    its symbol and currency. One the provider does not list, or that fails to map, stays
-    unmapped and is tried again next time.
+    its symbol and currency. One the provider does not list loses its quote, which came from
+    another provider. One that fails to map keeps its quote. Both are tried again next time.
     """
     mapped = dict(
         session.execute(
@@ -89,11 +90,13 @@ def provider_symbols(session: Session, provider: MarketProvider) -> dict[str, st
         .where(Instrument.symbol_id.not_in(mapped.values()))
         .order_by(Instrument.symbol_id)
     ).all()
+    unlisted: list[str] = []
     for symbol_id, symbol, currency in unmapped:
         try:
             listing = find_listing(provider, symbol, currency)
             if listing is None:
                 logger.warning("%s is not listed by %s", symbol_id, provider.name)
+                unlisted.append(symbol_id)
                 continue
             with session.begin_nested():
                 _map(session, provider.key, symbol_id, listing.provider_symbol)
@@ -101,6 +104,12 @@ def provider_symbols(session: Session, provider: MarketProvider) -> dict[str, st
             logger.warning("could not map %s at %s: %s", symbol_id, provider.name, exc)
             continue
         mapped[listing.provider_symbol] = symbol_id
+    if unlisted:
+        session.execute(
+            update(Quote)
+            .where(Quote.symbol_id.in_(unlisted))
+            .values(price=None, previous_close=None, updated_at=datetime.now(UTC))
+        )
     return mapped
 
 

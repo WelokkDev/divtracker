@@ -11,6 +11,13 @@ from app.instruments.registry import provider_symbols
 from app.models import Instrument, ProviderSymbol, Quote
 
 
+class _OtherProvider(DemoProvider):
+    key = "other"
+
+    def lookup(self, symbol: str) -> list[Listing]:
+        return []
+
+
 def _add(session: Session, *symbol_ids: str) -> None:
     for symbol_id in symbol_ids:
         symbol, currency = split_symbol_id(symbol_id)
@@ -45,6 +52,27 @@ def test_an_instrument_the_provider_does_not_list_is_left_alone(session: Session
 
     assert session.scalars(select(ProviderSymbol.symbol_id)).all() == []
     assert session.scalars(select(Quote.symbol_id)).all() == []
+
+
+def test_after_a_switch_an_unlisted_instrument_loses_its_price(session: Session) -> None:
+    _add(session, "MAPL_USD")
+    _refresh(session, DemoProvider())
+
+    assert _refresh(session, _OtherProvider()) == 0
+
+    assert session.execute(select(Quote.price, Quote.previous_close)).one() == (None, None)
+
+
+def test_after_a_switch_a_failed_lookup_keeps_the_price(session: Session) -> None:
+    _add(session, "MAPL_USD")
+    _refresh(session, DemoProvider())
+    before = session.execute(select(Quote.price, Quote.previous_close)).one()
+    other = _OtherProvider()
+
+    with patch.object(other, "lookup", side_effect=RuntimeError("provider down")):
+        assert _refresh(session, other) == 0
+
+    assert session.execute(select(Quote.price, Quote.previous_close)).one() == before
 
 
 def test_a_failed_lookup_does_not_stop_the_others(session: Session) -> None:
