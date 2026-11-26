@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -48,3 +49,29 @@ def test_demo_quotes_are_fixed_and_differ_between_instruments() -> None:
     quotes = demo.quotes(symbols)
     assert quotes == demo.quotes(symbols)
     assert quotes["DEMO:MAPL@USD"] != quotes["DEMO:MAPL@CAD"]
+
+
+def test_demo_history_does_not_depend_on_the_window() -> None:
+    demo = DemoProvider()
+    wide = demo.history("DEMO:MAPL@USD", "2026-03-02", "2026-03-13")
+    narrow = demo.history("DEMO:MAPL@USD", "2026-03-04", "2026-03-05")
+    assert [bar for bar in wide if bar.date in {"2026-03-04", "2026-03-05"}] == narrow
+
+
+def test_demo_history_skips_weekends() -> None:
+    bars = DemoProvider().history("DEMO:MAPL@USD", "2026-03-06", "2026-03-09")
+    assert [bar.date for bar in bars] == ["2026-03-06", "2026-03-09"]
+
+
+def test_demo_bars_are_coherent() -> None:
+    for bar in DemoProvider().history("DEMO:SPRC@CAD", "2026-01-01", "2026-03-31"):
+        assert bar.open is not None and bar.high is not None and bar.low is not None
+        assert bar.low <= min(bar.open, bar.close) <= max(bar.open, bar.close) <= bar.high
+
+
+def test_the_demo_quote_is_the_latest_close() -> None:
+    demo = DemoProvider()
+    today = datetime.now(UTC).date()
+    bars = demo.history("DEMO:MAPL@USD", (today - timedelta(days=7)).isoformat(), today.isoformat())
+    quote = demo.quotes(["DEMO:MAPL@USD"])["DEMO:MAPL@USD"]
+    assert (quote.price, quote.previous_close) == (bars[-1].close, bars[-2].close)

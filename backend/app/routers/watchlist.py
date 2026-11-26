@@ -1,28 +1,20 @@
-from decimal import Decimal
-from typing import Annotated
-
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, ConfigDict, PlainSerializer
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import ColumnElement, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.adapters.market.base import MarketProvider
 from app.instruments.identity import clean_symbol_id, split_symbol_id
-from app.instruments.quotes import day_change
 from app.instruments.registry import ListingTaken, ensure_instrument, find_listing
-from app.models import Instrument, Quote, Watchlist, WatchlistItem
+from app.models import Instrument, Watchlist, WatchlistItem
 from app.routers.deps import ProviderDep, SessionDep, provider_errors
+from app.routers.schemas import InstrumentOut, instrument_out, instrument_select
 
 router = APIRouter(prefix="/watchlists", tags=["watchlists"])
 
 NAME_MAX = 100
 MAX_ID = 2**31 - 1
-
-# Plain notation: `str(Decimal)` can give `1E-7`, which the frontend's decimal schema refuses.
-PlainDecimal = Annotated[
-    Decimal, PlainSerializer(lambda value: format(value, "f"), return_type=str)
-]
 
 
 class NameIn(BaseModel):
@@ -39,15 +31,6 @@ class WatchlistOut(BaseModel):
     id: int
     name: str
     item_count: int
-
-
-class ItemOut(BaseModel):
-    symbol_id: str
-    symbol: str
-    currency: str
-    display_name: str | None
-    price: PlainDecimal | None
-    change_pct: PlainDecimal | None
 
 
 def _clean_name(raw: str) -> str:
@@ -82,32 +65,14 @@ def _summaries(session: Session, *where: ColumnElement[bool]) -> list[WatchlistO
     return [WatchlistOut(id=id_, name=name, item_count=count) for id_, name, count in rows]
 
 
-def _items(session: Session, *where: ColumnElement[bool]) -> list[ItemOut]:
+def _items(session: Session, *where: ColumnElement[bool]) -> list[InstrumentOut]:
     rows = session.execute(
-        select(
-            Instrument.symbol_id,
-            Instrument.symbol,
-            Instrument.currency,
-            Instrument.display_name,
-            Quote.price,
-            Quote.previous_close,
-        )
+        instrument_select()
         .join(WatchlistItem, WatchlistItem.symbol_id == Instrument.symbol_id)
-        .outerjoin(Quote, Quote.symbol_id == Instrument.symbol_id)
         .where(*where)
         .order_by(WatchlistItem.id)
     ).all()
-    return [
-        ItemOut(
-            symbol_id=row.symbol_id,
-            symbol=row.symbol,
-            currency=row.currency,
-            display_name=row.display_name,
-            price=row.price,
-            change_pct=day_change(row.price, row.previous_close),
-        )
-        for row in rows
-    ]
+    return [instrument_out(row) for row in rows]
 
 
 def _register(session: Session, provider: MarketProvider, symbol_id: str) -> None:
@@ -153,7 +118,7 @@ def delete_watchlist(watchlist_id: int, session: SessionDep) -> None:
 
 
 @router.get("/{watchlist_id}/items")
-def list_items(watchlist_id: int, session: SessionDep) -> list[ItemOut]:
+def list_items(watchlist_id: int, session: SessionDep) -> list[InstrumentOut]:
     _require_watchlist(session, watchlist_id)
     return _items(session, WatchlistItem.watchlist_id == watchlist_id)
 
@@ -161,7 +126,7 @@ def list_items(watchlist_id: int, session: SessionDep) -> list[ItemOut]:
 @router.post("/{watchlist_id}/items", status_code=201)
 def add_item(
     watchlist_id: int, body: ItemIn, session: SessionDep, provider: ProviderDep
-) -> ItemOut:
+) -> InstrumentOut:
     _require_watchlist(session, watchlist_id)
     symbol_id = _symbol_id(body.symbol_id)
     if session.get(Instrument, symbol_id) is None:

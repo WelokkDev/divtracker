@@ -9,7 +9,12 @@ from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
+from enum import StrEnum
 from typing import ClassVar
+
+
+class Capability(StrEnum):
+    HISTORY = "history"
 
 
 @dataclass(frozen=True)
@@ -31,6 +36,20 @@ class ProviderQuote:
     previous_close: Decimal | None
 
 
+@dataclass(frozen=True)
+class ProviderBar:
+    date: str
+    """`YYYY-MM-DD`."""
+    close: Decimal
+    """The raw close, which is the price."""
+    open: Decimal | None = None
+    high: Decimal | None = None
+    low: Decimal | None = None
+    adj_close: Decimal | None = None
+    """Stored for reference, never computed with."""
+    volume: int | None = None
+
+
 class MarketProvider(ABC):
     """An empty result means the provider answered and had nothing. A failure to get an answer,
     such as an outage, raises: it must never look like an unknown ticker or a missing price."""
@@ -43,6 +62,8 @@ class MarketProvider(ABC):
     """A ticker this provider knows. The contract tests look it up."""
     synthetic: ClassVar[bool] = False
     """True when the data is made up. The UI then says so."""
+    lacks: ClassVar[frozenset[Capability]] = frozenset()
+    """What this provider cannot supply. Jobs skip it and the values stay `None`."""
 
     @abstractmethod
     def lookup(self, symbol: str) -> list[Listing]:
@@ -55,3 +76,11 @@ class MarketProvider(ABC):
     @abstractmethod
     def quotes(self, provider_symbols: Sequence[str]) -> dict[str, ProviderQuote]:
         """Latest quotes by provider symbol. A symbol with no price is left out."""
+
+    def history(self, provider_symbol: str, start: str, end: str) -> list[ProviderBar]:
+        """Daily bars from `start` to `end` inclusive, oldest first, at most one per date.
+
+        Dates are `YYYY-MM-DD`. An unknown symbol gives `[]`. Required unless `lacks` declares
+        `Capability.HISTORY`.
+        """
+        raise NotImplementedError

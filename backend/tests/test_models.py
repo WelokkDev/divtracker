@@ -1,14 +1,25 @@
+from decimal import Decimal
+
 import pytest
-from sqlalchemy import select
+from sqlalchemy import insert, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.instruments.identity import make_symbol_id
-from app.models import Instrument, ProviderSymbol, Watchlist, WatchlistItem
+from app.models import Instrument, PriceHistory, ProviderSymbol, Watchlist, WatchlistItem
 
 
 def _instrument(symbol: str, currency: str) -> Instrument:
     return Instrument(symbol_id=make_symbol_id(symbol, currency), symbol=symbol, currency=currency)
+
+
+def _bar_row() -> dict[str, object]:
+    return {
+        "symbol_id": "ABC_USD",
+        "date": "2026-03-09",
+        "close": Decimal("10.00"),
+        "provider": "demo",
+    }
 
 
 def test_symbol_id_is_symbol_and_currency(session: Session) -> None:
@@ -61,6 +72,37 @@ def test_a_symbol_is_on_a_watchlist_at_most_once(session: Session) -> None:
     session.add(WatchlistItem(watchlist_id=income.id, symbol_id="ABC_USD"))
     with pytest.raises(IntegrityError):
         session.flush()
+
+
+def test_an_instrument_has_one_bar_per_date(session: Session) -> None:
+    session.add(_instrument("ABC", "USD"))
+    session.flush()
+    session.execute(insert(PriceHistory).values(_bar_row()))
+
+    with pytest.raises(IntegrityError):
+        session.execute(insert(PriceHistory).values(_bar_row()))
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"date": "03/09/2026"},
+        {"date": "2026-3-9"},
+        {"close": Decimal("0")},
+        {"close": Decimal("-1")},
+        {"close": Decimal("NaN")},
+        {"close": Decimal("Infinity")},
+        {"close": None},
+    ],
+)
+def test_a_bar_needs_a_plain_date_and_a_real_close(
+    session: Session, bad: dict[str, object]
+) -> None:
+    session.add(_instrument("ABC", "USD"))
+    session.flush()
+
+    with pytest.raises(IntegrityError):
+        session.execute(insert(PriceHistory).values({**_bar_row(), **bad}))
 
 
 def test_deleting_a_watchlist_removes_its_items_but_not_its_instruments(session: Session) -> None:

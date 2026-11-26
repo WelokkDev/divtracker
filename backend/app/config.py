@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://divtracker:divtracker@localhost:5432/divtracker"
     market_provider: str = "demo"
     quote_refresh_minutes: int = 60
+    history_refresh_minutes: int = 1440
     # Built SPA to serve at `/`. Unset in development, where Vite serves the frontend.
     web_dist_dir: Path | None = None
 

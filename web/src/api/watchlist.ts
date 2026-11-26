@@ -1,6 +1,7 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
-import { decimal, getJson, sendDelete, sendJson } from "@/api/client";
+import { getJson, sendDelete, sendJson } from "@/api/client";
+import { type Instrument, instrumentSchema } from "@/api/market";
 
 const watchlistSchema = z.object({
   id: z.number().int(),
@@ -8,17 +9,8 @@ const watchlistSchema = z.object({
   item_count: z.number().int(),
 });
 
-const itemSchema = z.object({
-  symbol_id: z.string(),
-  symbol: z.string(),
-  currency: z.enum(["USD", "CAD"]),
-  display_name: z.string().nullable(),
-  price: decimal.nullable(),
-  change_pct: decimal.nullable(),
-});
-
 export type Watchlist = z.infer<typeof watchlistSchema>;
-export type WatchlistItem = z.infer<typeof itemSchema>;
+export type WatchlistItem = Instrument;
 
 const LISTS_KEY = ["watchlists"] as const;
 const itemsKey = (watchlistId: number) => ["watchlists", watchlistId, "items"] as const;
@@ -31,7 +23,7 @@ export const watchlistsQuery = queryOptions({
 export function useWatchlistItems(watchlistId: number) {
   return useQuery({
     queryKey: itemsKey(watchlistId),
-    queryFn: () => getJson(`/watchlists/${watchlistId}/items`, z.array(itemSchema)),
+    queryFn: () => getJson(`/watchlists/${watchlistId}/items`, z.array(instrumentSchema)),
   });
 }
 
@@ -75,7 +67,12 @@ export function useAddItem(watchlistId: number) {
   const refresh = useRefresh();
   return useMutation({
     mutationFn: (symbolId: string) =>
-      sendJson("POST", `/watchlists/${watchlistId}/items`, { symbol_id: symbolId }, itemSchema),
+      sendJson(
+        "POST",
+        `/watchlists/${watchlistId}/items`,
+        { symbol_id: symbolId },
+        instrumentSchema,
+      ),
     onSuccess: () => refresh(watchlistId),
   });
 }

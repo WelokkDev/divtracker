@@ -2,8 +2,9 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Warm palette. Light is the base; `.dark` on <html> switches it. */
-@theme {
+/* Warm palette. Light is the base; `.dark` on <html> switches it.
+   `static` keeps every variable in the output, because charts read them from JS. */
+@theme static {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --color-background: #fbfaf8;
   --color-foreground: #131315;

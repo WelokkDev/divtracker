@@ -73,9 +73,12 @@ def test_no_get_calls_the_provider(
     with (
         patch.object(demo, "lookup", side_effect=AssertionError),
         patch.object(demo, "quotes", side_effect=AssertionError),
+        patch.object(demo, "history", side_effect=AssertionError),
     ):
         for path in (
             "/api/market/provider",
+            "/api/market/instruments/MAPL_CAD",
+            "/api/market/history/MAPL_CAD",
             "/api/watchlists",
             f"/api/watchlists/{watchlist_id}/items",
         ):

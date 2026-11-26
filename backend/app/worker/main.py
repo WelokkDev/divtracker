@@ -12,6 +12,7 @@ from app.adapters.market.base import MarketProvider
 from app.adapters.market.loader import load_provider
 from app.config import get_settings
 from app.db import ALEMBIC_INI, SessionLocal, engine
+from app.instruments.history import refresh_history, utc_today
 from app.instruments.quotes import refresh_quotes
 from app.instruments.registry import provider_symbols
 
@@ -36,6 +37,14 @@ def refresh_all_quotes(provider: MarketProvider) -> None:
     logger.info("stored %d quotes from %s", stored, provider.name)
 
 
+def refresh_all_history(provider: MarketProvider) -> None:
+    with SessionLocal() as session:
+        targets = provider_symbols(session, provider)
+        session.commit()
+        stored = refresh_history(session, provider, targets, utc_today())
+    logger.info("stored %d price bars from %s", stored, provider.name)
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     with engine.connect() as connection:
@@ -45,14 +54,18 @@ def main() -> None:
     settings = get_settings()
     provider = load_provider(settings.market_provider)
     scheduler = BlockingScheduler(timezone="UTC")
-    scheduler.add_job(
-        refresh_all_quotes,
-        "interval",
-        minutes=settings.quote_refresh_minutes,
-        args=[provider],
-        next_run_time=datetime.now(UTC),
-        misfire_grace_time=None,
-    )
+    for job, minutes in (
+        (refresh_all_quotes, settings.quote_refresh_minutes),
+        (refresh_all_history, settings.history_refresh_minutes),
+    ):
+        scheduler.add_job(
+            job,
+            "interval",
+            minutes=minutes,
+            args=[provider],
+            next_run_time=datetime.now(UTC),
+            misfire_grace_time=None,
+        )
     logger.info("worker started with %s", provider.name)
     try:
         scheduler.start()

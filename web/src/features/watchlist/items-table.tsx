@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, Bookmark, Trash2 } from "lucide-react";
 import { useState } from "react";
 import {
@@ -102,7 +103,13 @@ export function ItemsTable({ watchlist }: { watchlist: Watchlist }) {
             : sortRows(items.data, sort, sortValue).map((item) => (
                 <tr key={item.symbol_id}>
                   <td className="px-3 py-2">
-                    <SymbolLabel symbol={item.symbol} currency={item.currency} />
+                    <Link
+                      to="/symbols/$symbolId"
+                      params={{ symbolId: item.symbol_id }}
+                      className="underline-offset-4 hover:underline"
+                    >
+                      <SymbolLabel symbol={item.symbol} currency={item.currency} />
+                    </Link>
                   </td>
                   <td className="hidden max-w-64 truncate px-3 py-2 sm:table-cell">
                     {item.display_name ?? <Unavailable />}

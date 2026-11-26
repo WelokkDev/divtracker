@@ -11,11 +11,15 @@ from decimal import Decimal
 
 import pytest
 
-from app.adapters.market.base import Listing, MarketProvider
+from app.adapters.market.base import Capability, Listing, MarketProvider, ProviderBar
 from app.adapters.market.loader import load_provider
 
 SYMBOL = re.compile(r"^[A-Z0-9.-]+$")  # the instruments table CHECK
+DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 UNKNOWN = "ZZZZZZZZ"
+WINDOW_START = "2024-01-02"
+WINDOW_END = "2024-03-28"
+A_WEEKEND = ("2024-03-30", "2024-03-31")
 
 
 @pytest.fixture(scope="module")
@@ -88,3 +92,50 @@ def test_a_symbol_without_a_price_is_left_out(
     wanted = [listing.provider_symbol for listing in listings]
     assert provider.quotes([UNKNOWN]) == {}
     assert provider.quotes([*wanted, UNKNOWN]).keys() == provider.quotes(wanted).keys()
+
+
+@pytest.fixture(scope="module")
+def with_history(provider: MarketProvider) -> MarketProvider:
+    if Capability.HISTORY in provider.lacks:
+        pytest.skip("this provider declares it has no history")
+    return provider
+
+
+@pytest.fixture(scope="module")
+def bars(with_history: MarketProvider, listings: list[Listing]) -> list[ProviderBar]:
+    return with_history.history(listings[0].provider_symbol, WINDOW_START, WINDOW_END)
+
+
+def test_history_is_in_the_window_oldest_first_one_per_date(bars: list[ProviderBar]) -> None:
+    assert bars
+    dates = [bar.date for bar in bars]
+    assert all(DATE.fullmatch(day) for day in dates)
+    assert dates == sorted(set(dates))
+    assert dates[0] >= WINDOW_START and dates[-1] <= WINDOW_END
+
+
+def test_history_prices_are_positive_decimals(bars: list[ProviderBar]) -> None:
+    for bar in bars:
+        assert isinstance(bar.close, Decimal)
+        assert bar.close.is_finite() and bar.close > 0
+        for value in (bar.open, bar.high, bar.low, bar.adj_close):
+            assert value is None or (isinstance(value, Decimal) and value.is_finite())
+        assert bar.volume is None or isinstance(bar.volume, int)
+
+
+def test_history_includes_both_ends_of_its_window(
+    with_history: MarketProvider, listings: list[Listing], bars: list[ProviderBar]
+) -> None:
+    day = bars[len(bars) // 2].date
+    found = with_history.history(listings[0].provider_symbol, day, day)
+    assert [bar.date for bar in found] == [day]
+
+
+def test_a_window_without_trading_has_no_history(
+    with_history: MarketProvider, listings: list[Listing]
+) -> None:
+    assert with_history.history(listings[0].provider_symbol, *A_WEEKEND) == []
+
+
+def test_an_unknown_ticker_has_no_history(with_history: MarketProvider) -> None:
+    assert with_history.history(UNKNOWN, WINDOW_START, WINDOW_END) == []

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.adapters.market.base import Listing, MarketProvider
 from app.db import upsert
+from app.instruments.history import top_up_history, utc_today
 from app.instruments.identity import make_symbol_id
 from app.instruments.quotes import refresh_quotes
 from app.models import Instrument, ProviderSymbol, Quote
@@ -25,9 +26,9 @@ class ListingTaken(Exception):
 def ensure_instrument(session: Session, provider: MarketProvider, listing: Listing) -> str:
     """The only way an instrument is created. Returns its `symbol_id`.
 
-    A new instrument gets its first quote here, so every caller must be allowed to call the
-    provider: a POST, a worker job, or the seed. If that quote fails, the instrument is kept
-    and the next refresh prices it.
+    A new instrument gets its first quote and history here, so every caller must be allowed to
+    call the provider: a POST, a worker job, or the seed. If either fails, the instrument is
+    kept and the next refresh fills it in.
     """
     symbol_id = make_symbol_id(listing.symbol, listing.currency)
     owner = session.scalar(
@@ -57,6 +58,11 @@ def ensure_instrument(session: Session, provider: MarketProvider, listing: Listi
                 refresh_quotes(session, provider, {listing.provider_symbol: symbol_id})
         except Exception as exc:
             logger.warning("no first quote for %s from %s: %s", symbol_id, provider.name, exc)
+        try:
+            with session.begin_nested():
+                top_up_history(session, provider, symbol_id, listing.provider_symbol, utc_today())
+        except Exception as exc:
+            logger.warning("no first history for %s from %s: %s", symbol_id, provider.name, exc)
     return symbol_id
 
 

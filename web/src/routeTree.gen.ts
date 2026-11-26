@@ -17,6 +17,7 @@ import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TradesRouteImport } from './routes/trades'
 import { Route as TransfersRouteImport } from './routes/transfers'
 import { Route as WatchlistRouteImport } from './routes/watchlist'
+import { Route as SymbolsSymbolIdRouteImport } from './routes/symbols.$symbolId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -58,6 +59,11 @@ const WatchlistRoute = WatchlistRouteImport.update({
   path: '/watchlist',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SymbolsSymbolIdRoute = SymbolsSymbolIdRouteImport.update({
+  id: '/symbols/$symbolId',
+  path: '/symbols/$symbolId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -68,6 +74,7 @@ export interface FileRoutesByFullPath {
   '/trades': typeof TradesRoute
   '/transfers': typeof TransfersRoute
   '/watchlist': typeof WatchlistRoute
+  '/symbols/$symbolId': typeof SymbolsSymbolIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -78,6 +85,7 @@ export interface FileRoutesByTo {
   '/trades': typeof TradesRoute
   '/transfers': typeof TransfersRoute
   '/watchlist': typeof WatchlistRoute
+  '/symbols/$symbolId': typeof SymbolsSymbolIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -89,6 +97,7 @@ export interface FileRoutesById {
   '/trades': typeof TradesRoute
   '/transfers': typeof TransfersRoute
   '/watchlist': typeof WatchlistRoute
+  '/symbols/$symbolId': typeof SymbolsSymbolIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -101,6 +110,7 @@ export interface FileRouteTypes {
     | '/trades'
     | '/transfers'
     | '/watchlist'
+    | '/symbols/$symbolId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -111,6 +121,7 @@ export interface FileRouteTypes {
     | '/trades'
     | '/transfers'
     | '/watchlist'
+    | '/symbols/$symbolId'
   id:
     | '__root__'
     | '/'
@@ -121,6 +132,7 @@ export interface FileRouteTypes {
     | '/trades'
     | '/transfers'
     | '/watchlist'
+    | '/symbols/$symbolId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -132,6 +144,7 @@ export interface RootRouteChildren {
   TradesRoute: typeof TradesRoute
   TransfersRoute: typeof TransfersRoute
   WatchlistRoute: typeof WatchlistRoute
+  SymbolsSymbolIdRoute: typeof SymbolsSymbolIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -192,6 +205,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WatchlistRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/symbols/$symbolId': {
+      id: '/symbols/$symbolId'
+      path: '/symbols/$symbolId'
+      fullPath: '/symbols/$symbolId'
+      preLoaderRoute: typeof SymbolsSymbolIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -204,6 +224,7 @@ const rootRouteChildren: RootRouteChildren = {
   TradesRoute: TradesRoute,
   TransfersRoute: TransfersRoute,
   WatchlistRoute: WatchlistRoute,
+  SymbolsSymbolIdRoute: SymbolsSymbolIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
