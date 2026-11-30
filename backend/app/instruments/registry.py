@@ -1,5 +1,7 @@
 import logging
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
+from functools import partial
 
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -7,12 +9,22 @@ from sqlalchemy.orm import Session
 
 from app.adapters.market.base import Listing, MarketProvider
 from app.db import upsert
+from app.instruments.dividends import store_dividends
 from app.instruments.history import top_up_history, utc_today
 from app.instruments.identity import make_symbol_id
 from app.instruments.quotes import refresh_quotes
 from app.models import Instrument, ProviderSymbol, Quote
 
 logger = logging.getLogger(__name__)
+
+TopUp = Callable[[Session, MarketProvider, str, str, str], int]
+"""Stores one instrument's series from `(session, provider, symbol_id, provider_symbol, today)`."""
+
+SERIES: tuple[tuple[str, TopUp], ...] = (
+    ("price history", top_up_history),
+    ("dividends", store_dividends),
+)
+"""Every stored series. A new instrument fetches them all, and so does the worker."""
 
 
 class ListingTaken(Exception):
@@ -26,9 +38,9 @@ class ListingTaken(Exception):
 def ensure_instrument(session: Session, provider: MarketProvider, listing: Listing) -> str:
     """The only way an instrument is created. Returns its `symbol_id`.
 
-    A new instrument gets its first quote and history here, so every caller must be allowed to
-    call the provider: a POST, a worker job, or the seed. If either fails, the instrument is
-    kept and the next refresh fills it in.
+    A new instrument gets its first quote and every series here, so every caller must be allowed
+    to call the provider: a POST, a worker job, or the seed. If any of them fails, the instrument
+    is kept and the next refresh fills it in.
     """
     symbol_id = make_symbol_id(listing.symbol, listing.currency)
     owner = session.scalar(
@@ -53,17 +65,45 @@ def ensure_instrument(session: Session, provider: MarketProvider, listing: Listi
     ).first()
     _map(session, provider.key, symbol_id, listing.provider_symbol)
     if created:
-        try:
-            with session.begin_nested():
-                refresh_quotes(session, provider, {listing.provider_symbol: symbol_id})
-        except Exception as exc:
-            logger.warning("no first quote for %s from %s: %s", symbol_id, provider.name, exc)
-        try:
-            with session.begin_nested():
-                top_up_history(session, provider, symbol_id, listing.provider_symbol, utc_today())
-        except Exception as exc:
-            logger.warning("no first history for %s from %s: %s", symbol_id, provider.name, exc)
+        quote = partial(refresh_quotes, session, provider, {listing.provider_symbol: symbol_id})
+        _attempt(session, provider, symbol_id, "quote", quote)
+        today = utc_today()
+        for what, top_up in SERIES:
+            run = partial(top_up, session, provider, symbol_id, listing.provider_symbol, today)
+            _attempt(session, provider, symbol_id, what, run)
     return symbol_id
+
+
+def refresh_each(
+    session: Session,
+    provider: MarketProvider,
+    targets: Mapping[str, str],
+    top_up: TopUp,
+    what: str,
+    today: str,
+) -> int:
+    """Run `top_up` for each `provider_symbol: symbol_id`, committing one at a time.
+
+    A failure loses only that symbol, and an interrupted run keeps what it stored.
+    """
+    stored = 0
+    for provider_symbol, symbol_id in targets.items():
+        run = partial(top_up, session, provider, symbol_id, provider_symbol, today)
+        stored += _attempt(session, provider, symbol_id, what, run)
+        session.commit()
+    return stored
+
+
+def _attempt(
+    session: Session, provider: MarketProvider, symbol_id: str, what: str, run: Callable[[], int]
+) -> int:
+    """`run()` in a savepoint. A failure is logged and loses only what `run` wrote."""
+    try:
+        with session.begin_nested():
+            return run()
+    except Exception as exc:
+        logger.warning("no %s for %s from %s: %s", what, symbol_id, provider.name, exc)
+        return 0
 
 
 def find_listing(provider: MarketProvider, symbol: str, currency: str) -> Listing | None:

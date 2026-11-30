@@ -7,12 +7,9 @@ from sqlalchemy.orm import Session
 from app.adapters.market.demo import LISTINGS, DemoProvider
 from app.instruments.registry import ensure_instrument
 from app.models import Instrument, ProviderSymbol, Quote
+from tests.helpers import OtherProvider
 
 MAPL_CAD = LISTINGS["DEMO:MAPL@CAD"]
-
-
-class OtherProvider(DemoProvider):
-    key = "other"
 
 
 def _tickers(session: Session) -> set[tuple[str, str, str]]:

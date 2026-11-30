@@ -4,6 +4,7 @@ import { Compass } from "lucide-react";
 import { instrumentQuery } from "@/api/market";
 import { buttonClass } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { DividendCard } from "@/features/symbol/dividend-card";
 import { PriceCard } from "@/features/symbol/price-card";
 import { SymbolHeader } from "@/features/symbol/symbol-header";
 
@@ -13,6 +14,7 @@ export function SymbolPage({ symbolId }: { symbolId: string }) {
     <div className="space-y-4">
       <SymbolHeader instrument={instrument} />
       <PriceCard instrument={instrument} />
+      <DividendCard instrument={instrument} />
     </div>
   );
 }

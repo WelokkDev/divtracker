@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from app.accounting.distributions import Frequency, Pattern, frequency, pattern
 from app.adapters.market.base import Listing, MarketProvider, ProviderQuote
 from app.adapters.market.demo import DemoProvider
 from app.adapters.market.loader import load_provider
@@ -75,3 +76,30 @@ def test_the_demo_quote_is_the_latest_close() -> None:
     bars = demo.history("DEMO:MAPL@USD", (today - timedelta(days=7)).isoformat(), today.isoformat())
     quote = demo.quotes(["DEMO:MAPL@USD"])["DEMO:MAPL@USD"]
     assert (quote.price, quote.previous_close) == (bars[-1].close, bars[-2].close)
+
+
+def test_demo_dividends_do_not_depend_on_the_window() -> None:
+    demo = DemoProvider()
+    wide = demo.dividends("DEMO:MAPL@USD", "2020-01-01", "2026-12-31")
+    narrow = demo.dividends("DEMO:MAPL@USD", "2024-01-01", "2024-12-31")
+    assert [paid for paid in wide if paid.ex_date.startswith("2024")] == narrow
+
+
+@pytest.mark.parametrize(
+    ("provider_symbol", "cadence", "steadiness"),
+    [
+        ("DEMO:MAPL@USD", Frequency.QUARTERLY, Pattern.STABLE),
+        ("DEMO:SPRC@CAD", Frequency.MONTHLY, Pattern.VARIABLE),
+    ],
+)
+def test_demo_dividends_have_a_cadence(
+    provider_symbol: str, cadence: Frequency, steadiness: Pattern
+) -> None:
+    paid = DemoProvider().dividends(provider_symbol, "2024-01-01", "2025-12-31")
+    assert frequency([dividend.ex_date for dividend in paid]) == cadence
+    assert pattern([dividend.amount for dividend in paid]) == steadiness
+    assert all(dividend.currency == provider_symbol[-3:] for dividend in paid)
+
+
+def test_demo_elmwood_pays_no_dividends() -> None:
+    assert DemoProvider().dividends("DEMO:ELMW@USD", "2010-01-01", "2026-12-31") == []

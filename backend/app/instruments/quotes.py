@@ -9,11 +9,11 @@ from app.db import upsert
 from app.models import Quote
 
 
-def day_change(price: Decimal | None, previous_close: Decimal | None) -> Decimal | None:
-    """The day's change as a fraction to four places. Unknown without both prices."""
-    if price is None or not previous_close:
+def relative_change(value: Decimal | None, base: Decimal | None) -> Decimal | None:
+    """The change from `base` to `value` as a fraction to four places. Unknown without both."""
+    if value is None or not base:
         return None
-    return ((price - previous_close) / previous_close).quantize(Decimal("0.0001")) + 0
+    return ((value - base) / base).quantize(Decimal("0.0001")) + 0
 
 
 def refresh_quotes(session: Session, provider: MarketProvider, targets: Mapping[str, str]) -> int:

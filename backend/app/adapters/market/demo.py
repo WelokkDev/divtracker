@@ -6,10 +6,17 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
-from app.adapters.market.base import Listing, MarketProvider, ProviderBar, ProviderQuote
+from app.adapters.market.base import (
+    Listing,
+    MarketProvider,
+    ProviderBar,
+    ProviderDividend,
+    ProviderQuote,
+)
 from app.instruments.identity import make_symbol_id
 
 CENT = Decimal("0.01")
+FOUR_PLACES = Decimal("0.0001")
 
 COMPANIES = {
     "MAPL": ("Maple Pipelines", ("USD", "CAD")),
@@ -19,6 +26,9 @@ COMPANIES = {
     "ELMW": ("Elmwood Insurance", ("USD",)),
     "SPRC": ("Spruce Energy Income Fund", ("CAD",)),
 }
+
+# Payments a year. Elmwood Insurance pays none.
+PAYOUTS = {"MAPL": 4, "BRCH": 4, "CDAR.B": 4, "OAKU": 4, "SPRC": 12}
 
 # Provider symbols look nothing like canonical ones, so one shown in the UI would stand out.
 LISTINGS = {
@@ -34,9 +44,13 @@ def _fraction(text: str) -> Decimal:
     return Decimal(int.from_bytes(digest[:4])) / 2**32
 
 
+def _base(symbol_id: str) -> float:
+    return 10 + 100 * float(_fraction(symbol_id))
+
+
 def _close(symbol_id: str, day: date) -> Decimal:
     """A made-up close that depends only on the instrument and the day."""
-    base = 10 + 100 * float(_fraction(symbol_id))
+    base = _base(symbol_id)
     phase = math.tau * float(_fraction(f"{symbol_id} phase"))
     n = day.toordinal()
     drift = (
@@ -69,6 +83,32 @@ def _last_weekday(day: date) -> date:
     return day - timedelta(days=max(day.weekday() - 4, 0))
 
 
+def _ex_dates(symbol_id: str, per_year: int, first: date, last: date) -> list[date]:
+    step = 12 // per_year
+    months = range(1 + int(_fraction(f"{symbol_id} month") * step), 13, step)
+    days = (
+        _last_weekday(date(year, month, 15))
+        for year in range(first.year, last.year + 1)
+        for month in months
+    )
+    return [day for day in days if first <= day <= last]
+
+
+def _dividend(symbol_id: str, currency: str, per_year: int, ex_date: date) -> ProviderDividend:
+    """A yield of 3 to 6% of the base price, raised each January. Monthly payers vary."""
+    yearly = _base(symbol_id) * (0.03 + 0.03 * float(_fraction(f"{symbol_id} yield")))
+    growth = 1.01 + 0.05 * float(_fraction(f"{symbol_id} growth"))
+    amount = yearly / per_year * growth ** (ex_date.year - 2026)
+    if per_year == 12:
+        amount *= 0.95 + 0.1 * float(_fraction(f"{symbol_id} {ex_date}"))
+    return ProviderDividend(
+        ex_date=ex_date.isoformat(),
+        amount=Decimal(amount).quantize(FOUR_PLACES),
+        currency=currency,
+        pay_date=_last_weekday(ex_date + timedelta(days=16)).isoformat(),
+    )
+
+
 def _quote(listing: Listing, today: date) -> ProviderQuote:
     symbol_id = make_symbol_id(listing.symbol, listing.currency)
     last = _last_weekday(today)
@@ -97,3 +137,15 @@ class DemoProvider(MarketProvider):
         first, last = date.fromisoformat(start), date.fromisoformat(end)
         days = (first + timedelta(days=n) for n in range((last - first).days + 1))
         return [_bar(symbol_id, day) for day in days if day.weekday() < 5]
+
+    def dividends(self, provider_symbol: str, start: str, end: str) -> list[ProviderDividend]:
+        listing = LISTINGS.get(provider_symbol)
+        per_year = PAYOUTS.get(listing.symbol) if listing else None
+        if listing is None or per_year is None:
+            return []
+        symbol_id = make_symbol_id(listing.symbol, listing.currency)
+        first, last = date.fromisoformat(start), date.fromisoformat(end)
+        return [
+            _dividend(symbol_id, listing.currency, per_year, day)
+            for day in _ex_dates(symbol_id, per_year, first, last)
+        ]

@@ -15,6 +15,7 @@ from typing import ClassVar
 
 class Capability(StrEnum):
     HISTORY = "history"
+    DIVIDENDS = "dividends"
 
 
 @dataclass(frozen=True)
@@ -50,6 +51,17 @@ class ProviderBar:
     volume: int | None = None
 
 
+@dataclass(frozen=True)
+class ProviderDividend:
+    ex_date: str
+    """`YYYY-MM-DD`."""
+    amount: Decimal
+    """Per share on today's basis: adjusted for every split up to the call, as today's price is."""
+    currency: str
+    """The currency the amount is paid in, which can differ from the listing's."""
+    pay_date: str | None = None
+
+
 class MarketProvider(ABC):
     """An empty result means the provider answered and had nothing. A failure to get an answer,
     such as an outage, raises: it must never look like an unknown ticker or a missing price."""
@@ -59,7 +71,7 @@ class MarketProvider(ABC):
     name: ClassVar[str]
     """Shown in the UI."""
     example: ClassVar[str]
-    """A ticker this provider knows. The contract tests look it up."""
+    """A ticker this provider knows that pays dividends. The contract tests look it up."""
     synthetic: ClassVar[bool] = False
     """True when the data is made up. The UI then says so."""
     lacks: ClassVar[frozenset[Capability]] = frozenset()
@@ -82,5 +94,14 @@ class MarketProvider(ABC):
 
         Dates are `YYYY-MM-DD`. An unknown symbol gives `[]`. Required unless `lacks` declares
         `Capability.HISTORY`.
+        """
+        raise NotImplementedError
+
+    def dividends(self, provider_symbol: str, start: str, end: str) -> list[ProviderDividend]:
+        """Dividends with ex-dates from `start` to `end` inclusive, oldest first, at most one per
+        ex-date.
+
+        Dates are `YYYY-MM-DD`. An unknown symbol gives `[]`. Required unless `lacks` declares
+        `Capability.DIVIDENDS`.
         """
         raise NotImplementedError

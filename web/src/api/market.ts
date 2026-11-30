@@ -1,6 +1,6 @@
 import { keepPreviousData, queryOptions, useMutation, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
-import { decimal, getJson, sendJson } from "@/api/client";
+import { decimal, getJson, plainDate, sendJson } from "@/api/client";
 
 const providerSchema = z.object({
   key: z.string(),
@@ -21,10 +21,12 @@ export const instrumentSchema = z.object({
   display_name: z.string().nullable(),
   price: decimal.nullable(),
   change_pct: decimal.nullable(),
+  ttm_paid: decimal.nullable(),
+  ttm_yield: decimal.nullable(),
 });
 
 const barSchema = z.object({
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  date: plainDate,
   open: decimal.nullable(),
   high: decimal.nullable(),
   low: decimal.nullable(),
@@ -32,9 +34,35 @@ const barSchema = z.object({
   volume: z.number().int().nullable(),
 });
 
+const paymentSchema = z.object({
+  ex_date: plainDate,
+  pay_date: plainDate.nullable(),
+  amount: decimal,
+  currency: z.string(),
+  change: decimal.nullable(),
+});
+
+const dividendYearSchema = z.object({
+  year: z.string(),
+  total: decimal,
+  payments: z.number().int(),
+  to_date: z.boolean(),
+});
+
+const dividendsSchema = z.object({
+  frequency: z
+    .enum(["Weekly", "Semi-Monthly", "Monthly", "Quarterly", "Semi-Annual", "Annual"])
+    .nullable(),
+  pattern: z.enum(["Stable", "Variable"]).nullable(),
+  payments: z.array(paymentSchema),
+  years: z.array(dividendYearSchema).nullable(),
+});
+
 export type Listing = z.infer<typeof listingSchema>;
 export type Instrument = z.infer<typeof instrumentSchema>;
 export type Bar = z.infer<typeof barSchema>;
+export type Payment = z.infer<typeof paymentSchema>;
+export type DividendYear = z.infer<typeof dividendYearSchema>;
 export type HistoryPeriod = { range: string } | { from: string; to: string };
 
 export function useProvider() {
@@ -60,6 +88,13 @@ export function useHistory(symbolId: string, period: HistoryPeriod) {
         z.array(barSchema),
       ),
     placeholderData: keepPreviousData,
+  });
+}
+
+export function useDividends(symbolId: string) {
+  return useQuery({
+    queryKey: ["market", "dividends", symbolId],
+    queryFn: () => getJson(`/market/dividends/${encodeURIComponent(symbolId)}`, dividendsSchema),
   });
 }
 

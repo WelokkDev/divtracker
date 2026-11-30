@@ -1,5 +1,14 @@
 import type { EChartsCoreOption } from "echarts/core";
 import type { Bar } from "@/api/market";
+import {
+  axisLabel,
+  categoryAxis,
+  chartBase,
+  hoveredIndex,
+  tooltipBase,
+  tooltipHtml,
+  valueAxis,
+} from "@/features/symbol/chart-base";
 import type { ChartTokens } from "@/hooks/use-chart-tokens";
 import { formatPrice } from "@/lib/format";
 
@@ -35,22 +44,22 @@ function periodStarts(dates: string[], label: (date: string) => string): Set<num
   return starts;
 }
 
-function tooltipRow(label: string, value: string | null): string {
-  const shown = value === null ? "Unavailable" : formatPrice(value);
-  return `<div class="flex justify-between gap-4"><span class="text-muted-foreground">${label}</span><span class="tabular-nums">${shown}</span></div>`;
+function price(value: string | null): string {
+  return value === null ? "Unavailable" : formatPrice(value);
 }
 
-function tooltipHtml(bar: Bar, mode: ChartMode): string {
-  const rows =
+function barTooltip(bar: Bar, mode: ChartMode): string {
+  return tooltipHtml(
+    bar.date,
     mode === "candle"
       ? [
-          tooltipRow("Open", bar.open),
-          tooltipRow("High", bar.high),
-          tooltipRow("Low", bar.low),
-          tooltipRow("Close", bar.close),
+          ["Open", price(bar.open)],
+          ["High", price(bar.high)],
+          ["Low", price(bar.low)],
+          ["Close", price(bar.close)],
         ]
-      : [tooltipRow("Close", bar.close)];
-  return `<div class="mb-1 text-muted-foreground">${bar.date}</div>${rows.join("")}`;
+      : [["Close", price(bar.close)]],
+  );
 }
 
 function series(bars: Bar[], mode: ChartMode, tokens: ChartTokens) {
@@ -87,20 +96,9 @@ export function priceChartOption(
   const label = axisLabeler(dates[0] ?? "", dates.at(-1) ?? "");
   const starts = periodStarts(dates, label);
   return {
-    animation: false,
-    backgroundColor: "transparent",
-    textStyle: { fontFamily: tokens.font },
-    grid: {
-      top: 12,
-      right: 8,
-      bottom: 24,
-      left: 8,
-      outerBoundsMode: "same",
-      outerBoundsContain: "axisLabel",
-    },
+    ...chartBase(tokens),
     tooltip: {
-      trigger: "axis",
-      confine: true,
+      ...tooltipBase(tokens),
       axisPointer: {
         type: "cross",
         lineStyle: { color: tokens.muted, width: 1, type: "dashed" },
@@ -112,41 +110,23 @@ export function priceChartOption(
           color: tokens.foreground,
         },
       },
-      backgroundColor: tokens.card,
-      borderColor: tokens.border,
-      borderWidth: 1,
-      padding: [8, 10],
-      textStyle: { color: tokens.foreground, fontSize: 12 },
       formatter: (params: unknown) => {
-        const first = (Array.isArray(params) ? params[0] : params) as { dataIndex?: number };
-        const bar = first.dataIndex === undefined ? undefined : bars[first.dataIndex];
-        return bar ? tooltipHtml(bar, mode) : "";
+        const index = hoveredIndex(params);
+        const bar = index === undefined ? undefined : bars[index];
+        return bar ? barTooltip(bar, mode) : "";
       },
     },
     xAxis: {
-      type: "category",
-      data: dates,
+      ...categoryAxis(tokens, dates),
       boundaryGap: mode === "candle",
-      axisLine: { lineStyle: { color: tokens.border } },
-      axisTick: { show: false },
       axisLabel: {
-        color: tokens.muted,
-        fontSize: 11,
+        ...axisLabel(tokens),
         hideOverlap: true,
         interval: (index: number) => starts.has(index),
         formatter: label,
       },
-      splitLine: { show: false },
     },
-    yAxis: {
-      type: "value",
-      scale: true,
-      position: "right",
-      axisLine: { show: false },
-      axisTick: { show: false },
-      axisLabel: { color: tokens.muted, fontSize: 11 },
-      splitLine: { lineStyle: { color: tokens.border, type: "dashed" } },
-    },
+    yAxis: { ...valueAxis(tokens), scale: true },
     series: [series(bars, mode, tokens)],
   };
 }

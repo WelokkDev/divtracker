@@ -1,7 +1,8 @@
 import type { Instrument } from "@/api/market";
-import { Signed } from "@/components/ui/signed";
+import { Change } from "@/components/ui/change";
 import { Unavailable } from "@/components/ui/unavailable";
-import { formatPercent, formatPrice } from "@/lib/format";
+import { Value } from "@/components/ui/value";
+import { formatPrice } from "@/lib/format";
 
 export function SymbolHeader({ instrument }: { instrument: Instrument }) {
   return (
@@ -17,14 +18,10 @@ export function SymbolHeader({ instrument }: { instrument: Instrument }) {
       </div>
       <div className="text-right tabular-nums">
         <p className="text-xl font-semibold">
-          {instrument.price === null ? <Unavailable /> : formatPrice(instrument.price)}
+          <Value value={instrument.price} format={formatPrice} />
         </p>
         <p className="text-sm">
-          {instrument.change_pct === null ? (
-            <Unavailable />
-          ) : (
-            <Signed value={instrument.change_pct}>{formatPercent(instrument.change_pct)}</Signed>
-          )}
+          <Change value={instrument.change_pct} />
         </p>
       </div>
     </div>

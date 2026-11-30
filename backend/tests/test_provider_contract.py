@@ -11,15 +11,24 @@ from decimal import Decimal
 
 import pytest
 
-from app.adapters.market.base import Capability, Listing, MarketProvider, ProviderBar
+from app.adapters.market.base import (
+    Capability,
+    Listing,
+    MarketProvider,
+    ProviderBar,
+    ProviderDividend,
+)
 from app.adapters.market.loader import load_provider
 
 SYMBOL = re.compile(r"^[A-Z0-9.-]+$")  # the instruments table CHECK
 DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+CURRENCY = re.compile(r"[A-Z]{3}")
 UNKNOWN = "ZZZZZZZZ"
 WINDOW_START = "2024-01-02"
 WINDOW_END = "2024-03-28"
 A_WEEKEND = ("2024-03-30", "2024-03-31")
+DIVIDEND_START = "2023-01-01"
+DIVIDEND_END = "2024-12-31"
 
 
 @pytest.fixture(scope="module")
@@ -139,3 +148,37 @@ def test_a_window_without_trading_has_no_history(
 
 def test_an_unknown_ticker_has_no_history(with_history: MarketProvider) -> None:
     assert with_history.history(UNKNOWN, WINDOW_START, WINDOW_END) == []
+
+
+@pytest.fixture(scope="module")
+def with_dividends(provider: MarketProvider) -> MarketProvider:
+    if Capability.DIVIDENDS in provider.lacks:
+        pytest.skip("this provider declares it has no dividends")
+    return provider
+
+
+@pytest.fixture(scope="module")
+def dividends(with_dividends: MarketProvider, listings: list[Listing]) -> list[ProviderDividend]:
+    return with_dividends.dividends(listings[0].provider_symbol, DIVIDEND_START, DIVIDEND_END)
+
+
+def test_the_example_pays_dividends_in_the_window_oldest_first_one_per_date(
+    dividends: list[ProviderDividend],
+) -> None:
+    assert dividends
+    dates = [dividend.ex_date for dividend in dividends]
+    assert all(DATE.fullmatch(day) for day in dates)
+    assert dates == sorted(set(dates))
+    assert dates[0] >= DIVIDEND_START and dates[-1] <= DIVIDEND_END
+
+
+def test_dividends_are_positive_decimals_in_a_currency(dividends: list[ProviderDividend]) -> None:
+    for dividend in dividends:
+        assert isinstance(dividend.amount, Decimal)
+        assert dividend.amount.is_finite() and dividend.amount > 0
+        assert CURRENCY.fullmatch(dividend.currency)
+        assert dividend.pay_date is None or DATE.fullmatch(dividend.pay_date)
+
+
+def test_an_unknown_ticker_has_no_dividends(with_dividends: MarketProvider) -> None:
+    assert with_dividends.dividends(UNKNOWN, DIVIDEND_START, DIVIDEND_END) == []

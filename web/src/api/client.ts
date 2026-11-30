@@ -13,6 +13,8 @@ export class ApiError extends Error {
 
 export const decimal = z.string().regex(/^-?\d+(\.\d+)?$/);
 
+export const plainDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
 const errorBody = z.object({ detail: z.string() });
 
 async function send(method: string, path: string, body?: unknown): Promise<Response> {

@@ -5,11 +5,12 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.adapters.market.base import MarketProvider
+from app.instruments.history import utc_today
 from app.instruments.identity import clean_symbol_id, split_symbol_id
 from app.instruments.registry import ListingTaken, ensure_instrument, find_listing
 from app.models import Instrument, Watchlist, WatchlistItem
 from app.routers.deps import ProviderDep, SessionDep, provider_errors
-from app.routers.schemas import InstrumentOut, instrument_out, instrument_select
+from app.routers.schemas import InstrumentOut, instrument_select, instruments_out
 
 router = APIRouter(prefix="/watchlists", tags=["watchlists"])
 
@@ -72,7 +73,7 @@ def _items(session: Session, *where: ColumnElement[bool]) -> list[InstrumentOut]
         .where(*where)
         .order_by(WatchlistItem.id)
     ).all()
-    return [instrument_out(row) for row in rows]
+    return instruments_out(session, rows, utc_today())
 
 
 def _register(session: Session, provider: MarketProvider, symbol_id: str) -> None:

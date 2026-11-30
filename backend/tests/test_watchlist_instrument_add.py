@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.adapters.market.base import ProviderQuote
 from app.adapters.market.demo import LISTINGS, DemoProvider
-from app.instruments.quotes import day_change, refresh_quotes
+from app.instruments.quotes import refresh_quotes, relative_change
 from app.instruments.registry import ensure_instrument, provider_symbols
 from app.models import Instrument, ProviderSymbol, Quote, Watchlist, WatchlistItem
 
@@ -45,7 +45,7 @@ def test_a_new_instrument_is_created_with_its_ticker_and_first_quote(
     assert mapped == "DEMO:MAPL@CAD"
     quote = demo.quotes(["DEMO:MAPL@CAD"])["DEMO:MAPL@CAD"]
     assert response.json()["price"] == str(quote.price)
-    assert response.json()["change_pct"] == str(day_change(quote.price, quote.previous_close))
+    assert response.json()["change_pct"] == str(relative_change(quote.price, quote.previous_close))
 
 
 def test_an_existing_instrument_needs_no_provider_even_in_an_outage(
@@ -161,18 +161,18 @@ def test_a_missing_previous_close_leaves_the_change_null(
         ("99.9999", "100", "0.0000"),
     ],
 )
-def test_day_change_is_a_fraction(price: str, previous_close: str, expected: str) -> None:
-    assert format(day_change(Decimal(price), Decimal(previous_close)), "f") == expected
+def test_relative_change_is_a_fraction(price: str, previous_close: str, expected: str) -> None:
+    assert format(relative_change(Decimal(price), Decimal(previous_close)), "f") == expected
 
 
 @pytest.mark.parametrize(
     ("price", "previous_close"),
     [(None, Decimal(1)), (Decimal(1), None), (None, None), (Decimal(1), Decimal(0))],
 )
-def test_day_change_is_unknown_without_both_prices(
+def test_relative_change_is_unknown_without_both_prices(
     price: Decimal | None, previous_close: Decimal | None
 ) -> None:
-    assert day_change(price, previous_close) is None
+    assert relative_change(price, previous_close) is None
 
 
 def test_a_tiny_price_is_sent_in_plain_notation(

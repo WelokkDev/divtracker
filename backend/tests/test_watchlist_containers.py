@@ -243,6 +243,8 @@ def test_the_response_exposes_no_registry_or_provider_vocabulary(
         "display_name",
         "price",
         "change_pct",
+        "ttm_paid",
+        "ttm_yield",
     }
     assert "DEMO:" not in response.text
 

@@ -6,18 +6,10 @@ from sqlalchemy.orm import Session
 
 from app.adapters.market.base import Capability, MarketProvider, ProviderBar
 from app.adapters.market.demo import LISTINGS, DemoProvider
-from app.instruments.history import HISTORY_START, refresh_history, top_up_history
-from app.instruments.identity import split_symbol_id
-from app.instruments.registry import ensure_instrument
+from app.instruments.history import HISTORY_START, top_up_history
+from app.instruments.registry import ensure_instrument, refresh_each
 from app.models import Instrument, PriceHistory, Quote
-
-TODAY = "2026-03-10"
-MAPL = "DEMO:MAPL@USD"
-BRCH = "DEMO:BRCH@CAD"
-
-
-class OtherProvider(DemoProvider):
-    key = "other"
+from tests.helpers import BRCH, MAPL, TARGETS, TODAY, OtherProvider, add_instruments
 
 
 class NoHistoryProvider(DemoProvider):
@@ -26,13 +18,6 @@ class NoHistoryProvider(DemoProvider):
 
 def _bar(day: str, close: str = "10.00") -> ProviderBar:
     return ProviderBar(date=day, close=Decimal(close))
-
-
-def _add(session: Session, *symbol_ids: str) -> None:
-    for symbol_id in symbol_ids:
-        symbol, currency = split_symbol_id(symbol_id)
-        session.add(Instrument(symbol_id=symbol_id, symbol=symbol, currency=currency))
-    session.flush()
 
 
 def _top_up(session: Session, provider: MarketProvider, bars: list[ProviderBar]) -> MagicMock:
@@ -51,7 +36,7 @@ def _stored(session: Session) -> dict[str, tuple[Decimal, str]]:
 
 
 def test_the_first_top_up_starts_at_the_beginning(session: Session) -> None:
-    _add(session, "MAPL_USD")
+    add_instruments(session, "MAPL_USD")
 
     history = _top_up(session, DemoProvider(), [_bar("2026-03-09")])
 
@@ -59,7 +44,7 @@ def test_the_first_top_up_starts_at_the_beginning(session: Session) -> None:
 
 
 def test_a_later_top_up_fetches_the_latest_bar_again_and_corrects_it(session: Session) -> None:
-    _add(session, "MAPL_USD")
+    add_instruments(session, "MAPL_USD")
     demo = DemoProvider()
     _top_up(session, demo, [_bar("2026-03-06"), _bar("2026-03-09", "10.00")])
 
@@ -74,7 +59,7 @@ def test_a_later_top_up_fetches_the_latest_bar_again_and_corrects_it(session: Se
 
 
 def test_an_empty_answer_keeps_the_stored_bars(session: Session) -> None:
-    _add(session, "MAPL_USD")
+    add_instruments(session, "MAPL_USD")
     demo = DemoProvider()
     _top_up(session, demo, [_bar("2026-03-09")])
 
@@ -84,7 +69,7 @@ def test_an_empty_answer_keeps_the_stored_bars(session: Session) -> None:
 
 
 def test_a_failed_symbol_does_not_stop_the_others(session: Session) -> None:
-    _add(session, "BRCH_CAD", "MAPL_USD")
+    add_instruments(session, "BRCH_CAD", "MAPL_USD")
     demo = DemoProvider()
 
     def history(ticker: str, start: str, end: str) -> list[ProviderBar]:
@@ -93,27 +78,27 @@ def test_a_failed_symbol_does_not_stop_the_others(session: Session) -> None:
         return [_bar("2026-03-09")]
 
     with patch.object(demo, "history", side_effect=history):
-        stored = refresh_history(session, demo, {BRCH: "BRCH_CAD", MAPL: "MAPL_USD"}, TODAY)
+        stored = refresh_each(session, demo, TARGETS, top_up_history, "price history", TODAY)
 
     assert stored == 1
     assert session.scalars(select(PriceHistory.symbol_id)).all() == ["MAPL_USD"]
 
 
 def test_a_rejected_row_loses_only_its_own_symbol(session: Session) -> None:
-    _add(session, "BRCH_CAD", "MAPL_USD")
+    add_instruments(session, "BRCH_CAD", "MAPL_USD")
     demo = DemoProvider()
 
     def history(ticker: str, start: str, end: str) -> list[ProviderBar]:
         return [_bar("2026-03-09"), _bar("03/10/2026")] if ticker == BRCH else [_bar("2026-03-09")]
 
     with patch.object(demo, "history", side_effect=history):
-        refresh_history(session, demo, {BRCH: "BRCH_CAD", MAPL: "MAPL_USD"}, TODAY)
+        refresh_each(session, demo, TARGETS, top_up_history, "price history", TODAY)
 
     assert session.scalars(select(PriceHistory.symbol_id)).all() == ["MAPL_USD"]
 
 
 def test_a_new_provider_replaces_the_old_series(session: Session) -> None:
-    _add(session, "MAPL_USD")
+    add_instruments(session, "MAPL_USD")
     _top_up(session, DemoProvider(), [_bar("2026-03-06"), _bar("2026-03-09")])
     other = OtherProvider()
 
@@ -124,7 +109,7 @@ def test_a_new_provider_replaces_the_old_series(session: Session) -> None:
 
 
 def test_a_new_provider_with_nothing_leaves_the_old_series(session: Session) -> None:
-    _add(session, "MAPL_USD")
+    add_instruments(session, "MAPL_USD")
     _top_up(session, DemoProvider(), [_bar("2026-03-09")])
 
     _top_up(session, OtherProvider(), [])
@@ -133,7 +118,7 @@ def test_a_new_provider_with_nothing_leaves_the_old_series(session: Session) -> 
 
 
 def test_a_provider_without_history_is_skipped(session: Session) -> None:
-    _add(session, "MAPL_USD")
+    add_instruments(session, "MAPL_USD")
 
     history = _top_up(session, NoHistoryProvider(), [_bar("2026-03-09")])
 
@@ -142,7 +127,7 @@ def test_a_provider_without_history_is_skipped(session: Session) -> None:
 
 
 def test_a_bar_without_a_usable_close_is_left_out(session: Session) -> None:
-    _add(session, "MAPL_USD")
+    add_instruments(session, "MAPL_USD")
 
     _top_up(
         session,
@@ -154,7 +139,7 @@ def test_a_bar_without_a_usable_close_is_left_out(session: Session) -> None:
 
 
 def test_an_unusable_optional_price_is_unknown(session: Session) -> None:
-    _add(session, "MAPL_USD")
+    add_instruments(session, "MAPL_USD")
     bar = ProviderBar(
         date="2026-03-09",
         close=Decimal("10.00"),
@@ -172,7 +157,7 @@ def test_an_unusable_optional_price_is_unknown(session: Session) -> None:
 
 
 def test_a_repeated_date_keeps_the_last_bar(session: Session) -> None:
-    _add(session, "MAPL_USD")
+    add_instruments(session, "MAPL_USD")
 
     _top_up(session, DemoProvider(), [_bar("2026-03-09", "10.00"), _bar("2026-03-09", "11.00")])
 

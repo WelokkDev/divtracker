@@ -5,10 +5,10 @@ from sqlalchemy.orm import Session
 
 from app.adapters.market.base import Listing, MarketProvider
 from app.adapters.market.demo import DemoProvider
-from app.instruments.identity import split_symbol_id
 from app.instruments.quotes import refresh_quotes
 from app.instruments.registry import provider_symbols
-from app.models import Instrument, ProviderSymbol, Quote
+from app.models import ProviderSymbol, Quote
+from tests.helpers import add_instruments
 
 
 class _OtherProvider(DemoProvider):
@@ -18,19 +18,12 @@ class _OtherProvider(DemoProvider):
         return []
 
 
-def _add(session: Session, *symbol_ids: str) -> None:
-    for symbol_id in symbol_ids:
-        symbol, currency = split_symbol_id(symbol_id)
-        session.add(Instrument(symbol_id=symbol_id, symbol=symbol, currency=currency))
-    session.flush()
-
-
 def _refresh(session: Session, provider: MarketProvider) -> int:
     return refresh_quotes(session, provider, provider_symbols(session, provider))
 
 
 def test_unmapped_instruments_are_mapped_and_quoted(session: Session) -> None:
-    _add(session, "MAPL_USD", "BRCH_CAD")
+    add_instruments(session, "MAPL_USD", "BRCH_CAD")
     demo = DemoProvider()
 
     assert _refresh(session, demo) == 2
@@ -46,7 +39,7 @@ def test_unmapped_instruments_are_mapped_and_quoted(session: Session) -> None:
 
 
 def test_an_instrument_the_provider_does_not_list_is_left_alone(session: Session) -> None:
-    _add(session, "BRCH_USD", "ZZZ_USD")
+    add_instruments(session, "BRCH_USD", "ZZZ_USD")
 
     assert _refresh(session, DemoProvider()) == 0
 
@@ -55,7 +48,7 @@ def test_an_instrument_the_provider_does_not_list_is_left_alone(session: Session
 
 
 def test_after_a_switch_an_unlisted_instrument_loses_its_price(session: Session) -> None:
-    _add(session, "MAPL_USD")
+    add_instruments(session, "MAPL_USD")
     _refresh(session, DemoProvider())
 
     assert _refresh(session, _OtherProvider()) == 0
@@ -64,7 +57,7 @@ def test_after_a_switch_an_unlisted_instrument_loses_its_price(session: Session)
 
 
 def test_after_a_switch_a_failed_lookup_keeps_the_price(session: Session) -> None:
-    _add(session, "MAPL_USD")
+    add_instruments(session, "MAPL_USD")
     _refresh(session, DemoProvider())
     before = session.execute(select(Quote.price, Quote.previous_close)).one()
     other = _OtherProvider()
@@ -76,7 +69,7 @@ def test_after_a_switch_a_failed_lookup_keeps_the_price(session: Session) -> Non
 
 
 def test_a_failed_lookup_does_not_stop_the_others(session: Session) -> None:
-    _add(session, "BRCH_CAD", "MAPL_USD")
+    add_instruments(session, "BRCH_CAD", "MAPL_USD")
     demo = DemoProvider()
     lookup = demo.lookup
 
@@ -92,7 +85,7 @@ def test_a_failed_lookup_does_not_stop_the_others(session: Session) -> None:
 
 
 def test_a_ticker_held_by_another_instrument_does_not_stop_the_others(session: Session) -> None:
-    _add(session, "BRCH_CAD", "MAPL_CAD", "MAPL_USD")
+    add_instruments(session, "BRCH_CAD", "MAPL_CAD", "MAPL_USD")
     session.add(
         ProviderSymbol(provider="demo", symbol_id="BRCH_CAD", provider_symbol="DEMO:MAPL@CAD")
     )
@@ -105,7 +98,7 @@ def test_a_ticker_held_by_another_instrument_does_not_stop_the_others(session: S
 
 
 def test_a_mapped_instrument_is_not_looked_up_again(session: Session) -> None:
-    _add(session, "MAPL_USD")
+    add_instruments(session, "MAPL_USD")
     demo = DemoProvider()
     _refresh(session, demo)
 
@@ -116,7 +109,7 @@ def test_a_mapped_instrument_is_not_looked_up_again(session: Session) -> None:
 
 
 def test_a_symbol_without_a_price_loses_its_old_one(session: Session) -> None:
-    _add(session, "MAPL_USD")
+    add_instruments(session, "MAPL_USD")
     demo = DemoProvider()
     _refresh(session, demo)
     before = session.scalars(select(Quote.updated_at)).one()

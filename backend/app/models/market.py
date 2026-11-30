@@ -36,3 +36,22 @@ class PriceHistory(Base):
     adj_close: Mapped[Decimal | None]
     volume: Mapped[int | None] = mapped_column(BigInteger)
     provider: Mapped[str]
+
+
+class DividendHistory(Base):
+    """One dividend from the market data provider. Income received is recorded separately."""
+
+    __tablename__ = "dividend_history"
+    __table_args__ = (
+        CheckConstraint("ex_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'"),
+        CheckConstraint("pay_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'"),
+        CheckConstraint("amount > 0 AND amount < 'Infinity'"),
+        CheckConstraint("currency ~ '^[A-Z]{3}$'"),
+    )
+
+    symbol_id: Mapped[str] = mapped_column(ForeignKey("instruments.symbol_id"), primary_key=True)
+    ex_date: Mapped[str] = mapped_column(primary_key=True)
+    pay_date: Mapped[str | None]
+    amount: Mapped[Decimal]
+    currency: Mapped[str]
+    provider: Mapped[str]

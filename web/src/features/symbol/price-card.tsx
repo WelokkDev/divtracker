@@ -2,10 +2,10 @@ import { ChartCandlestick, ChartLine } from "lucide-react";
 import { useMemo, useState } from "react";
 import { type Bar, type HistoryPeriod, type Instrument, useHistory } from "@/api/market";
 import { Chart } from "@/components/chart";
-import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Segment, Segmented } from "@/components/ui/segmented";
-import { Unavailable } from "@/components/ui/unavailable";
+import { Value } from "@/components/ui/value";
+import { CardError, CardSkeleton } from "@/features/symbol/card-states";
 import { type ChartMode, hasCandle, priceChartOption } from "@/features/symbol/price-chart-option";
 import { RangeControls } from "@/features/symbol/range-controls";
 import { useChartTokens } from "@/hooks/use-chart-tokens";
@@ -30,7 +30,7 @@ function Readout({ bar, mode, hovered }: { bar: Bar; mode: ChartMode; hovered: b
         {cells.map(([label, value]) => (
           <span key={label}>
             <span className="mr-1 text-xs font-normal text-muted-foreground">{label}</span>
-            {value === null ? <Unavailable /> : formatPrice(value)}
+            <Value value={value} format={formatPrice} />
           </span>
         ))}
       </div>
@@ -77,14 +77,14 @@ export function PriceCard({ instrument }: { instrument: Instrument }) {
       {shown && <Readout bar={shown} mode={mode} hovered={hovered !== null} />}
 
       {history.isError ? (
-        <EmptyState
+        <CardError
           icon={ChartLine}
           title="Price history unavailable"
-          description={history.error.message}
-          action={<Button onClick={() => void history.refetch()}>Try again</Button>}
+          error={history.error}
+          onRetry={() => void history.refetch()}
         />
       ) : rows === undefined ? (
-        <div className="h-64 animate-pulse rounded-lg bg-secondary sm:h-80" />
+        <CardSkeleton />
       ) : bars.length === 0 ? (
         <EmptyState
           icon={ChartLine}

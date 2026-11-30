@@ -1,10 +1,14 @@
+from collections.abc import Sequence
 from decimal import Decimal
 from typing import Annotated
 
 from pydantic import BaseModel, PlainSerializer
 from sqlalchemy import Row, Select, select
+from sqlalchemy.orm import Session
 
-from app.instruments.quotes import day_change
+from app.accounting.distributions import ttm_paid, ttm_yield
+from app.instruments.dividends import trailing_dividends
+from app.instruments.quotes import relative_change
 from app.models import Instrument, Quote
 
 # Plain notation: `str(Decimal)` can give `1E-7`, which the frontend's decimal schema refuses.
@@ -23,10 +27,12 @@ class InstrumentOut(BaseModel):
     display_name: str | None
     price: PlainDecimal | None
     change_pct: PlainDecimal | None
+    ttm_paid: PlainDecimal | None
+    ttm_yield: PlainDecimal | None
 
 
 def instrument_select() -> Select[*_InstrumentColumns]:
-    """Instruments with their quotes, the columns `instrument_out` reads."""
+    """Instruments with their quotes, the columns `instruments_out` reads."""
     return select(
         Instrument.symbol_id,
         Instrument.symbol,
@@ -37,12 +43,22 @@ def instrument_select() -> Select[*_InstrumentColumns]:
     ).outerjoin(Quote, Quote.symbol_id == Instrument.symbol_id)
 
 
-def instrument_out(row: Row[*_InstrumentColumns]) -> InstrumentOut:
-    return InstrumentOut(
-        symbol_id=row.symbol_id,
-        symbol=row.symbol,
-        currency=row.currency,
-        display_name=row.display_name,
-        price=row.price,
-        change_pct=day_change(row.price, row.previous_close),
-    )
+def instruments_out(
+    session: Session, rows: Sequence[Row[*_InstrumentColumns]], today: str
+) -> list[InstrumentOut]:
+    """Loads the trailing dividends of all `rows` in one query."""
+    trailing = trailing_dividends(session, [row.symbol_id for row in rows], today)
+    paid = {row.symbol_id: ttm_paid(trailing.get(row.symbol_id, []), row.currency) for row in rows}
+    return [
+        InstrumentOut(
+            symbol_id=row.symbol_id,
+            symbol=row.symbol,
+            currency=row.currency,
+            display_name=row.display_name,
+            price=row.price,
+            change_pct=relative_change(row.price, row.previous_close),
+            ttm_paid=paid[row.symbol_id],
+            ttm_yield=ttm_yield(paid[row.symbol_id], row.price),
+        )
+        for row in rows
+    ]

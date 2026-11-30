@@ -6,7 +6,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.instruments.identity import make_symbol_id
-from app.models import Instrument, PriceHistory, ProviderSymbol, Watchlist, WatchlistItem
+from app.models import (
+    DividendHistory,
+    Instrument,
+    PriceHistory,
+    ProviderSymbol,
+    Watchlist,
+    WatchlistItem,
+)
 
 
 def _instrument(symbol: str, currency: str) -> Instrument:
@@ -18,6 +25,16 @@ def _bar_row() -> dict[str, object]:
         "symbol_id": "ABC_USD",
         "date": "2026-03-09",
         "close": Decimal("10.00"),
+        "provider": "demo",
+    }
+
+
+def _dividend_row() -> dict[str, object]:
+    return {
+        "symbol_id": "ABC_USD",
+        "ex_date": "2026-03-09",
+        "amount": Decimal("0.25"),
+        "currency": "USD",
         "provider": "demo",
     }
 
@@ -103,6 +120,40 @@ def test_a_bar_needs_a_plain_date_and_a_real_close(
 
     with pytest.raises(IntegrityError):
         session.execute(insert(PriceHistory).values({**_bar_row(), **bad}))
+
+
+def test_an_instrument_has_one_dividend_per_ex_date(session: Session) -> None:
+    session.add(_instrument("ABC", "USD"))
+    session.flush()
+    session.execute(insert(DividendHistory).values(_dividend_row()))
+
+    with pytest.raises(IntegrityError):
+        session.execute(insert(DividendHistory).values(_dividend_row()))
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"ex_date": "03/09/2026"},
+        {"pay_date": "2026-3-30"},
+        {"amount": Decimal("0")},
+        {"amount": Decimal("-0.25")},
+        {"amount": Decimal("NaN")},
+        {"amount": Decimal("Infinity")},
+        {"amount": None},
+        {"currency": "usd"},
+        {"currency": "US"},
+        {"currency": None},
+    ],
+)
+def test_a_dividend_needs_plain_dates_a_real_amount_and_a_currency_code(
+    session: Session, bad: dict[str, object]
+) -> None:
+    session.add(_instrument("ABC", "USD"))
+    session.flush()
+
+    with pytest.raises(IntegrityError):
+        session.execute(insert(DividendHistory).values({**_dividend_row(), **bad}))
 
 
 def test_deleting_a_watchlist_removes_its_items_but_not_its_instruments(session: Session) -> None:

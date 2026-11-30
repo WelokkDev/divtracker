@@ -12,9 +12,9 @@ from app.adapters.market.base import MarketProvider
 from app.adapters.market.loader import load_provider
 from app.config import get_settings
 from app.db import ALEMBIC_INI, SessionLocal, engine
-from app.instruments.history import refresh_history, utc_today
+from app.instruments.history import utc_today
 from app.instruments.quotes import refresh_quotes
-from app.instruments.registry import provider_symbols
+from app.instruments.registry import SERIES, provider_symbols, refresh_each
 
 logger = logging.getLogger("divtracker.worker")
 
@@ -37,12 +37,13 @@ def refresh_all_quotes(provider: MarketProvider) -> None:
     logger.info("stored %d quotes from %s", stored, provider.name)
 
 
-def refresh_all_history(provider: MarketProvider) -> None:
+def refresh_all_series(provider: MarketProvider) -> None:
     with SessionLocal() as session:
         targets = provider_symbols(session, provider)
         session.commit()
-        stored = refresh_history(session, provider, targets, utc_today())
-    logger.info("stored %d price bars from %s", stored, provider.name)
+        for what, top_up in SERIES:
+            stored = refresh_each(session, provider, targets, top_up, what, utc_today())
+            logger.info("stored %d rows of %s from %s", stored, what, provider.name)
 
 
 def main() -> None:
@@ -56,7 +57,7 @@ def main() -> None:
     scheduler = BlockingScheduler(timezone="UTC")
     for job, minutes in (
         (refresh_all_quotes, settings.quote_refresh_minutes),
-        (refresh_all_history, settings.history_refresh_minutes),
+        (refresh_all_series, settings.history_refresh_minutes),
     ):
         scheduler.add_job(
             job,

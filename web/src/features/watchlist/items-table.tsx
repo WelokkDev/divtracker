@@ -9,20 +9,22 @@ import {
 } from "@/api/watchlist";
 import { SymbolLabel } from "@/components/symbol-label";
 import { Button } from "@/components/ui/button";
+import { Change } from "@/components/ui/change";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorText } from "@/components/ui/error-text";
-import { Signed } from "@/components/ui/signed";
 import { Unavailable } from "@/components/ui/unavailable";
+import { Value } from "@/components/ui/value";
 import { formatPercent, formatPrice } from "@/lib/format";
 import { nextSort, type Sort, sortRows } from "@/lib/sort";
 
-type SortKey = "symbol" | "name" | "price" | "change";
+type SortKey = "symbol" | "name" | "price" | "change" | "yield";
 
 const COLUMNS: { key: SortKey; label: string; className: string }[] = [
   { key: "symbol", label: "Symbol", className: "text-left" },
   { key: "name", label: "Name", className: "hidden text-left sm:table-cell" },
   { key: "price", label: "Price", className: "text-right" },
   { key: "change", label: "Day", className: "text-right" },
+  { key: "yield", label: "TTM yield", className: "text-right" },
 ];
 
 function sortValue(item: WatchlistItem, key: SortKey): string | number | null {
@@ -35,6 +37,8 @@ function sortValue(item: WatchlistItem, key: SortKey): string | number | null {
       return item.price === null ? null : Number(item.price);
     case "change":
       return item.change_pct === null ? null : Number(item.change_pct);
+    case "yield":
+      return item.ttm_yield === null ? null : Number(item.ttm_yield);
   }
 }
 
@@ -115,14 +119,13 @@ export function ItemsTable({ watchlist }: { watchlist: Watchlist }) {
                     {item.display_name ?? <Unavailable />}
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums">
-                    {item.price === null ? <Unavailable /> : formatPrice(item.price)}
+                    <Value value={item.price} format={formatPrice} />
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums">
-                    {item.change_pct === null ? (
-                      <Unavailable />
-                    ) : (
-                      <Signed value={item.change_pct}>{formatPercent(item.change_pct)}</Signed>
-                    )}
+                    <Change value={item.change_pct} />
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums">
+                    <Value value={item.ttm_yield} format={formatPercent} />
                   </td>
                   <td className="px-2 py-1 text-right">
                     <Button
