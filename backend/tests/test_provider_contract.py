@@ -7,6 +7,7 @@ They run against `demo` unless MARKET_PROVIDER is set in the environment:
 
 import os
 import re
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -17,6 +18,7 @@ from app.adapters.market.base import (
     MarketProvider,
     ProviderBar,
     ProviderDividend,
+    ProviderSplit,
 )
 from app.adapters.market.loader import load_provider
 
@@ -29,6 +31,7 @@ WINDOW_END = "2024-03-28"
 A_WEEKEND = ("2024-03-30", "2024-03-31")
 DIVIDEND_START = "2023-01-01"
 DIVIDEND_END = "2024-12-31"
+SPLIT_START = "2010-01-01"
 
 
 @pytest.fixture(scope="module")
@@ -182,3 +185,60 @@ def test_dividends_are_positive_decimals_in_a_currency(dividends: list[ProviderD
 
 def test_an_unknown_ticker_has_no_dividends(with_dividends: MarketProvider) -> None:
     assert with_dividends.dividends(UNKNOWN, DIVIDEND_START, DIVIDEND_END) == []
+
+
+@pytest.fixture(scope="module")
+def with_splits(provider: MarketProvider) -> MarketProvider:
+    if Capability.SPLITS in provider.lacks:
+        pytest.skip("this provider declares it has no splits")
+    return provider
+
+
+@pytest.fixture(scope="module")
+def today() -> str:
+    return datetime.now(UTC).date().isoformat()
+
+
+@pytest.fixture(scope="module")
+def splits(with_splits: MarketProvider, listings: list[Listing], today: str) -> list[ProviderSplit]:
+    return with_splits.splits(listings[0].provider_symbol, SPLIT_START, today)
+
+
+def test_splits_are_in_the_window_oldest_first_one_per_date(
+    splits: list[ProviderSplit], today: str
+) -> None:
+    dates = [split.ex_date for split in splits]
+    assert all(DATE.fullmatch(day) for day in dates)
+    assert dates == sorted(set(dates))
+    assert all(SPLIT_START <= day <= today for day in dates)
+
+
+def test_split_shares_are_positive_unequal_decimals(splits: list[ProviderSplit]) -> None:
+    for split in splits:
+        for shares in (split.old_shares, split.new_shares):
+            assert isinstance(shares, Decimal)
+            assert shares.is_finite() and shares > 0
+        assert split.old_shares != split.new_shares
+
+
+def test_an_unknown_ticker_has_no_splits(with_splits: MarketProvider, today: str) -> None:
+    assert with_splits.splits(UNKNOWN, SPLIT_START, today) == []
+
+
+def test_closes_are_on_todays_share_basis(
+    with_history: MarketProvider, listings: list[Listing], splits: list[ProviderSplit]
+) -> None:
+    """A close left on the old basis would jump by the split's ratio on its ex-date."""
+    compared = 0
+    for split in splits:
+        week_before = (date.fromisoformat(split.ex_date) - timedelta(days=7)).isoformat()
+        bars = with_history.history(listings[0].provider_symbol, week_before, split.ex_date)
+        before = [bar.close for bar in bars if bar.date < split.ex_date]
+        on = [bar.close for bar in bars if bar.date == split.ex_date]
+        if not before or not on:
+            continue
+        jump = (on[0] / before[-1]).ln().copy_abs()
+        assert jump < (split.new_shares / split.old_shares).ln().copy_abs() / 2, split
+        compared += 1
+    if not compared:
+        pytest.skip("the example has no split with a close on both sides of its ex-date")

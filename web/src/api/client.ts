@@ -47,6 +47,11 @@ export async function sendJson<T extends z.ZodType>(
   return schema.parse(await (await send(method, path, body)).json());
 }
 
-export async function sendDelete(path: string): Promise<void> {
-  await send("DELETE", path);
+/** For a request the server answers with 204 No Content. */
+export async function sendEmpty(
+  method: "POST" | "DELETE",
+  path: string,
+  body?: unknown,
+): Promise<void> {
+  await send(method, path, body);
 }

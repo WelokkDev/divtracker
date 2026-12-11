@@ -6,7 +6,7 @@ from sqlalchemy import exists, select, text
 from sqlalchemy.orm import Session
 
 from app.adapters.market.demo import DemoProvider
-from app.models import DividendHistory, PriceHistory
+from app.models import CorporateAction, DividendHistory, PriceHistory
 from app.worker.main import refresh_all_series, schema_mismatch
 from tests.helpers import add_instruments
 
@@ -30,5 +30,5 @@ def test_the_series_job_stores_every_series(session: Session) -> None:
     with patch("app.worker.main.SessionLocal", return_value=nullcontext(session)):
         refresh_all_series(DemoProvider())
 
-    for model in (PriceHistory, DividendHistory):
+    for model in (CorporateAction, PriceHistory, DividendHistory):
         assert session.scalar(select(exists().where(model.symbol_id == "MAPL_USD")))

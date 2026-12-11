@@ -1,6 +1,6 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
-import { getJson, sendDelete, sendJson } from "@/api/client";
+import { getJson, sendEmpty, sendJson } from "@/api/client";
 import { type Instrument, instrumentSchema } from "@/api/market";
 
 const watchlistSchema = z.object({
@@ -58,7 +58,7 @@ export function useRenameWatchlist() {
 export function useDeleteWatchlist() {
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: (id: number) => sendDelete(`/watchlists/${id}`),
+    mutationFn: (id: number) => sendEmpty("DELETE", `/watchlists/${id}`),
     onSuccess: () => refresh(),
   });
 }
@@ -82,7 +82,7 @@ export function useRemoveItem(watchlistId: number) {
   const refresh = useRefresh();
   return useMutation({
     mutationFn: (symbolId: string) =>
-      sendDelete(`/watchlists/${watchlistId}/items/${encodeURIComponent(symbolId)}`),
+      sendEmpty("DELETE", `/watchlists/${watchlistId}/items/${encodeURIComponent(symbolId)}`),
     onMutate: async (symbolId) => {
       await queryClient.cancelQueries({ queryKey: itemsKey(watchlistId) });
       queryClient.setQueryData<WatchlistItem[]>(itemsKey(watchlistId), (items) =>

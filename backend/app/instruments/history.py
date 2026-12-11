@@ -1,19 +1,19 @@
-import re
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from itertools import batched
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, exists, func, or_, select
 from sqlalchemy.orm import Session
 
+from app.accounting.dates import plain_date
 from app.adapters.market.base import Capability, MarketProvider
 from app.db import upsert
-from app.models import PriceHistory
+from app.models import CorporateAction, CorporateActionObservation, PriceHistory
 
 HISTORY_START = "2010-01-01"
 _BATCH_SIZE = 1000  # a statement is capped at 65,535 parameters
 _TRAILING_DAYS = {"1M": 30, "3M": 90, "6M": 180, "1Y": 365}
-_PLAIN_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_AFTER_SPLIT_DAYS = 7
 
 
 def utc_today() -> str:
@@ -30,8 +30,10 @@ def top_up_history(
 ) -> int:
     """Store new bars for one instrument and return how many were written.
 
-    The latest stored bar is fetched again because it may have been stored mid-session. A fetch
-    that returns bars replaces those from any other provider, so a series never mixes sources.
+    The latest stored bar is fetched again because it may have been stored mid-session. For a
+    week after a split is recorded, by a provider's report or by hand, the full series is fetched
+    instead, so every bar ends up on the provider's new share basis. A fetch that returns bars
+    replaces those from any other provider, so a series never mixes sources.
     """
     if Capability.HISTORY in provider.lacks:
         return 0
@@ -40,6 +42,9 @@ def top_up_history(
             PriceHistory.symbol_id == symbol_id, PriceHistory.provider == provider.key
         )
     )
+    since = datetime.fromisoformat(today).replace(tzinfo=UTC) - timedelta(days=_AFTER_SPLIT_DAYS)
+    if _split_recorded_since(session, symbol_id, since):
+        latest = None
     rows = {
         bar.date: {
             "symbol_id": symbol_id,
@@ -67,14 +72,23 @@ def top_up_history(
     return len(rows)
 
 
-def plain_date(value: str, field: str) -> str:
-    try:
-        if _PLAIN_DATE.fullmatch(value):
-            date.fromisoformat(value)
-            return value
-    except ValueError:
-        pass
-    raise ValueError(f"`{field}` must be a calendar date formatted YYYY-MM-DD.")
+def _split_recorded_since(session: Session, symbol_id: str, since: datetime) -> bool:
+    return bool(
+        session.scalar(
+            select(
+                or_(
+                    exists().where(
+                        CorporateAction.symbol_id == symbol_id,
+                        CorporateAction.established_at >= since,
+                    ),
+                    exists().where(
+                        CorporateActionObservation.symbol_id == symbol_id,
+                        CorporateActionObservation.observed_at >= since,
+                    ),
+                )
+            )
+        )
+    )
 
 
 def history_window(

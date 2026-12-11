@@ -9,13 +9,12 @@ from app.instruments.history import utc_today
 from app.instruments.identity import clean_symbol_id, split_symbol_id
 from app.instruments.registry import ListingTaken, ensure_instrument, find_listing
 from app.models import Instrument, Watchlist, WatchlistItem
-from app.routers.deps import ProviderDep, SessionDep, provider_errors
+from app.routers.deps import MAX_ID, ProviderDep, SessionDep, provider_errors
 from app.routers.schemas import InstrumentOut, instrument_select, instruments_out
 
 router = APIRouter(prefix="/watchlists", tags=["watchlists"])
 
 NAME_MAX = 100
-MAX_ID = 2**31 - 1
 
 
 class NameIn(BaseModel):

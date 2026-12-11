@@ -15,6 +15,9 @@ logger = logging.getLogger(__name__)
 SessionDep = Annotated[Session, Depends(get_session)]
 ProviderDep = Annotated[MarketProvider, Depends(get_provider)]
 
+MAX_ID = 2**31 - 1
+"""The largest integer primary key. A path id outside `1..MAX_ID` is simply not found."""
+
 
 @contextmanager
 def provider_errors(provider: MarketProvider) -> Iterator[None]:

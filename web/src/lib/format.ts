@@ -33,3 +33,9 @@ export function formatPerShare(value: string): string {
 export function formatPercent(fraction: string, { signed = false } = {}): string {
   return (signed ? SIGNED_PERCENT : PERCENT).format(Number(fraction));
 }
+
+/** "2-for-1", or "1-for-10 reverse" when shares are consolidated. */
+export function formatSplit(oldShares: string, newShares: string): string {
+  const label = `${newShares}-for-${oldShares}`;
+  return Number(newShares) < Number(oldShares) ? `${label} reverse` : label;
+}

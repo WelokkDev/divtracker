@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Pencil, Trash2 } from "lucide-react";
 import type { Watchlist } from "@/api/watchlist";
 import { Button } from "@/components/ui/button";
+import { TabNav, tabClass } from "@/components/ui/tabs";
 
 type WatchlistTabsProps = {
   lists: readonly Watchlist[];
@@ -13,7 +14,7 @@ type WatchlistTabsProps = {
 export function WatchlistTabs({ lists, activeId, onRename, onDelete }: WatchlistTabsProps) {
   return (
     <div className="flex items-center gap-1 border-b">
-      <nav aria-label="Watchlists" className="-mb-px flex min-w-0 flex-1 overflow-x-auto">
+      <TabNav label="Watchlists">
         {lists.map((list) => {
           const active = list.id === activeId;
           return (
@@ -23,11 +24,7 @@ export function WatchlistTabs({ lists, activeId, onRename, onDelete }: Watchlist
               search={{ list: list.id }}
               replace
               aria-current={active ? "page" : undefined}
-              className={`flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-sm whitespace-nowrap transition-colors ${
-                active
-                  ? "border-primary font-medium"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              }`}
+              className={tabClass(active)}
             >
               {list.name}
               <span className="rounded-full bg-secondary px-1.5 text-xs text-muted-foreground tabular-nums">
@@ -36,7 +33,7 @@ export function WatchlistTabs({ lists, activeId, onRename, onDelete }: Watchlist
             </Link>
           );
         })}
-      </nav>
+      </TabNav>
       <Button variant="ghost" size="icon" aria-label="Rename watchlist" onClick={onRename}>
         <Pencil aria-hidden="true" />
       </Button>

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.adapters.market.base import Listing, MarketProvider
 from app.db import upsert
+from app.instruments.corporate_actions import record_splits
 from app.instruments.dividends import store_dividends
 from app.instruments.history import top_up_history, utc_today
 from app.instruments.identity import make_symbol_id
@@ -21,10 +22,14 @@ TopUp = Callable[[Session, MarketProvider, str, str, str], int]
 """Stores one instrument's series from `(session, provider, symbol_id, provider_symbol, today)`."""
 
 SERIES: tuple[tuple[str, TopUp], ...] = (
+    ("splits", record_splits),
     ("price history", top_up_history),
     ("dividends", store_dividends),
 )
-"""Every stored series. A new instrument fetches them all, and so does the worker."""
+"""Every stored series, in order. A new instrument fetches them all, and so does the worker.
+
+Splits come before price history, which fetches the full series after a split is recorded.
+"""
 
 
 class ListingTaken(Exception):
@@ -92,6 +97,18 @@ def refresh_each(
         stored += _attempt(session, provider, symbol_id, what, run)
         session.commit()
     return stored
+
+
+def refresh_history(session: Session, provider: MarketProvider, symbol_id: str) -> None:
+    """Top up one instrument's bars now, as the worker would. A failure is logged."""
+    provider_symbol = session.scalar(
+        select(ProviderSymbol.provider_symbol).where(
+            ProviderSymbol.provider == provider.key, ProviderSymbol.symbol_id == symbol_id
+        )
+    )
+    if provider_symbol is not None:
+        run = partial(top_up_history, session, provider, symbol_id, provider_symbol, utc_today())
+        _attempt(session, provider, symbol_id, "price history", run)
 
 
 def _attempt(

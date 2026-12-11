@@ -1,10 +1,11 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 import pytest
 
 from app.accounting.distributions import Frequency, Pattern, frequency, pattern
-from app.adapters.market.base import Listing, MarketProvider, ProviderQuote
+from app.adapters.market.base import Listing, MarketProvider, ProviderQuote, ProviderSplit
 from app.adapters.market.demo import DemoProvider
 from app.adapters.market.loader import load_provider
 
@@ -103,3 +104,13 @@ def test_demo_dividends_have_a_cadence(
 
 def test_demo_elmwood_pays_no_dividends() -> None:
     assert DemoProvider().dividends("DEMO:ELMW@USD", "2010-01-01", "2026-12-31") == []
+
+
+def test_demo_reports_the_maple_split_for_both_listings() -> None:
+    demo = DemoProvider()
+    for provider_symbol in ("DEMO:MAPL@USD", "DEMO:MAPL@CAD"):
+        assert demo.splits(provider_symbol, "2010-01-01", "2026-12-31") == [
+            ProviderSplit("2025-06-16", Decimal(1), Decimal(2))
+        ]
+        assert demo.splits(provider_symbol, "2025-06-17", "2026-12-31") == []
+    assert demo.splits("DEMO:BRCH@CAD", "2010-01-01", "2026-12-31") == []

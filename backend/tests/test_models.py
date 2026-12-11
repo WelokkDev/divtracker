@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
@@ -7,6 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.instruments.identity import make_symbol_id
 from app.models import (
+    CorporateAction,
+    CorporateActionObservation,
     DividendHistory,
     Instrument,
     PriceHistory,
@@ -168,3 +171,115 @@ def test_deleting_a_watchlist_removes_its_items_but_not_its_instruments(session:
 
     assert session.scalars(select(WatchlistItem.id)).all() == []
     assert session.scalars(select(Instrument.symbol_id)).all() == ["ABC_USD"]
+
+
+def _split_row(**changes: object) -> dict[str, object]:
+    return {
+        "symbol_id": "ABC_USD",
+        "ex_date": "2026-03-09",
+        "old_shares": Decimal(1),
+        "new_shares": Decimal(4),
+        "provider": "demo",
+        "disposition": "established",
+        "observed_at": datetime.now(UTC),
+        **changes,
+    }
+
+
+def _fact_row(**changes: object) -> dict[str, object]:
+    return {
+        "symbol_id": "ABC_USD",
+        "ex_date": "2026-03-09",
+        "old_shares": Decimal(1),
+        "new_shares": Decimal(4),
+        "established_by": None,
+        "establishment": "manual",
+        "established_at": datetime.now(UTC),
+        **changes,
+    }
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"ex_date": "2026-3-9"},
+        {"old_shares": Decimal(2), "new_shares": Decimal(8)},
+        {"old_shares": Decimal(1), "new_shares": Decimal("1.5")},
+        {"old_shares": Decimal(1), "new_shares": Decimal(1)},
+        {"old_shares": Decimal(0)},
+        {"new_shares": Decimal(-4)},
+        {"new_shares": Decimal("NaN")},
+        {"new_shares": Decimal("Infinity")},
+        {"disposition": "pending"},
+    ],
+)
+def test_a_reported_split_is_a_plain_date_and_whole_shares_in_lowest_terms(
+    session: Session, bad: dict[str, object]
+) -> None:
+    session.add(_instrument("ABC", "USD"))
+    session.flush()
+
+    with pytest.raises(IntegrityError):
+        session.execute(insert(CorporateActionObservation).values(_split_row(**bad)))
+
+
+def test_a_provider_reports_a_split_once(session: Session) -> None:
+    session.add(_instrument("ABC", "USD"))
+    session.flush()
+    session.execute(insert(CorporateActionObservation).values(_split_row()))
+    session.execute(insert(CorporateActionObservation).values(_split_row(provider="other")))
+
+    with pytest.raises(IntegrityError):
+        session.execute(insert(CorporateActionObservation).values(_split_row()))
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"old_shares": Decimal(2), "new_shares": Decimal(8)},
+        {"ex_date": "06/16/2025"},
+        {"establishment": "pending"},
+        {"establishment": "automatic"},
+    ],
+)
+def test_a_fact_is_whole_shares_in_lowest_terms_and_only_manual_without_a_report(
+    session: Session, bad: dict[str, object]
+) -> None:
+    session.add(_instrument("ABC", "USD"))
+    session.flush()
+
+    with pytest.raises(IntegrityError):
+        session.execute(insert(CorporateAction).values(_fact_row(**bad)))
+
+
+def test_a_fact_entered_by_hand_names_no_report(session: Session) -> None:
+    session.add(_instrument("ABC", "USD"))
+    session.flush()
+    observation = session.scalar(
+        insert(CorporateActionObservation)
+        .values(_split_row())
+        .returning(CorporateActionObservation.id)
+    )
+    session.execute(
+        insert(CorporateAction).values(
+            _fact_row(establishment="automatic", established_by=observation)
+        )
+    )
+
+    with pytest.raises(IntegrityError):
+        session.execute(
+            insert(CorporateAction).values(
+                _fact_row(ex_date="2026-03-10", established_by=observation)
+            )
+        )
+
+
+def test_an_instrument_has_one_fact_per_ex_date(session: Session) -> None:
+    session.add(_instrument("ABC", "USD"))
+    session.flush()
+    session.execute(insert(CorporateAction).values(_fact_row()))
+
+    with pytest.raises(IntegrityError):
+        session.execute(
+            insert(CorporateAction).values(_fact_row(old_shares=Decimal(1), new_shares=Decimal(2)))
+        )

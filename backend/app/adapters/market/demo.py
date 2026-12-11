@@ -12,6 +12,7 @@ from app.adapters.market.base import (
     ProviderBar,
     ProviderDividend,
     ProviderQuote,
+    ProviderSplit,
 )
 from app.instruments.identity import make_symbol_id
 
@@ -29,6 +30,9 @@ COMPANIES = {
 
 # Payments a year. Elmwood Insurance pays none.
 PAYOUTS = {"MAPL": 4, "BRCH": 4, "CDAR.B": 4, "OAKU": 4, "SPRC": 12}
+
+# `(ex_date, old_shares, new_shares)`
+SPLITS = {"MAPL": [("2025-06-16", 1, 2)]}
 
 # Provider symbols look nothing like canonical ones, so one shown in the UI would stand out.
 LISTINGS = {
@@ -148,4 +152,14 @@ class DemoProvider(MarketProvider):
         return [
             _dividend(symbol_id, listing.currency, per_year, day)
             for day in _ex_dates(symbol_id, per_year, first, last)
+        ]
+
+    def splits(self, provider_symbol: str, start: str, end: str) -> list[ProviderSplit]:
+        listing = LISTINGS.get(provider_symbol)
+        if listing is None:
+            return []
+        return [
+            ProviderSplit(ex_date, Decimal(old), Decimal(new))
+            for ex_date, old, new in SPLITS.get(listing.symbol, [])
+            if start <= ex_date <= end
         ]

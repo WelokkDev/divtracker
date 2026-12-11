@@ -16,6 +16,7 @@ from typing import ClassVar
 class Capability(StrEnum):
     HISTORY = "history"
     DIVIDENDS = "dividends"
+    SPLITS = "splits"
 
 
 @dataclass(frozen=True)
@@ -42,12 +43,13 @@ class ProviderBar:
     date: str
     """`YYYY-MM-DD`."""
     close: Decimal
-    """The raw close, which is the price."""
+    """The close on today's share basis: adjusted for every split up to the call, as
+    `ProviderDividend.amount` is, and never for dividends. This is the price."""
     open: Decimal | None = None
     high: Decimal | None = None
     low: Decimal | None = None
     adj_close: Decimal | None = None
-    """Stored for reference, never computed with."""
+    """Also adjusted for dividends. Stored for reference, never computed with."""
     volume: int | None = None
 
 
@@ -60,6 +62,16 @@ class ProviderDividend:
     currency: str
     """The currency the amount is paid in, which can differ from the listing's."""
     pay_date: str | None = None
+
+
+@dataclass(frozen=True)
+class ProviderSplit:
+    """A 4-for-1 split is 1 old share to 4 new; a 1-for-10 reverse split is 10 to 1."""
+
+    ex_date: str
+    """`YYYY-MM-DD`, the first day the shares trade on the new basis."""
+    old_shares: Decimal
+    new_shares: Decimal
 
 
 class MarketProvider(ABC):
@@ -103,5 +115,14 @@ class MarketProvider(ABC):
 
         Dates are `YYYY-MM-DD`. An unknown symbol gives `[]`. Required unless `lacks` declares
         `Capability.DIVIDENDS`.
+        """
+        raise NotImplementedError
+
+    def splits(self, provider_symbol: str, start: str, end: str) -> list[ProviderSplit]:
+        """Splits with ex-dates from `start` to `end` inclusive, oldest first, at most one per
+        ex-date.
+
+        Dates are `YYYY-MM-DD`. An unknown symbol gives `[]`. Required unless `lacks` declares
+        `Capability.SPLITS`.
         """
         raise NotImplementedError

@@ -1,7 +1,15 @@
-"""Price and dividend history."""
+"""Price and dividend history, and corporate actions."""
 
 import sqlalchemy as sa
 from alembic import op
+
+EX_DATE = "ex_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'"
+LOWEST_TERMS = (
+    "old_shares > 0 AND old_shares < 'Infinity' AND new_shares > 0 AND new_shares < 'Infinity'"
+    " AND old_shares <> new_shares"
+    " AND old_shares = trunc(old_shares) AND new_shares = trunc(new_shares)"
+    " AND gcd(old_shares, new_shares) = 1"
+)
 
 revision = "0002"
 down_revision = "0001"
@@ -39,8 +47,47 @@ def upgrade() -> None:
         sa.CheckConstraint("amount > 0 AND amount < 'Infinity'"),
         sa.CheckConstraint("currency ~ '^[A-Z]{3}$'"),
     )
+    op.create_table(
+        "corporate_action_observations",
+        sa.Column("id", sa.Integer(), primary_key=True),
+        sa.Column("symbol_id", sa.String(), sa.ForeignKey("instruments.symbol_id"), nullable=False),
+        sa.Column("ex_date", sa.String(), nullable=False),
+        sa.Column("old_shares", sa.Numeric(), nullable=False),
+        sa.Column("new_shares", sa.Numeric(), nullable=False),
+        sa.Column("provider", sa.String(), nullable=False),
+        sa.Column("disposition", sa.String(), nullable=False),
+        sa.Column("observed_at", sa.DateTime(timezone=True), nullable=False),
+        sa.UniqueConstraint("symbol_id", "ex_date", "old_shares", "new_shares", "provider"),
+        sa.CheckConstraint(EX_DATE),
+        sa.CheckConstraint(LOWEST_TERMS),
+        sa.CheckConstraint(
+            "disposition IN ('established', 'corroborating', 'unresolved_conflict',"
+            " 'resolved_kept', 'superseded')"
+        ),
+    )
+    op.create_table(
+        "corporate_actions",
+        sa.Column("id", sa.Integer(), primary_key=True),
+        sa.Column("symbol_id", sa.String(), sa.ForeignKey("instruments.symbol_id"), nullable=False),
+        sa.Column("ex_date", sa.String(), nullable=False),
+        sa.Column("old_shares", sa.Numeric(), nullable=False),
+        sa.Column("new_shares", sa.Numeric(), nullable=False),
+        sa.Column(
+            "established_by", sa.Integer(), sa.ForeignKey("corporate_action_observations.id")
+        ),
+        sa.Column("establishment", sa.String(), nullable=False),
+        sa.Column("established_at", sa.DateTime(timezone=True), nullable=False),
+        sa.UniqueConstraint("symbol_id", "ex_date"),
+        sa.CheckConstraint(EX_DATE),
+        sa.CheckConstraint(LOWEST_TERMS),
+        sa.CheckConstraint("establishment IN ('automatic', 'resolution', 'manual')"),
+        sa.CheckConstraint("(establishment = 'manual') = (established_by IS NULL)"),
+    )
+    op.create_index("ix_corporate_actions_established_by", "corporate_actions", ["established_by"])
 
 
 def downgrade() -> None:
+    op.drop_table("corporate_actions")
+    op.drop_table("corporate_action_observations")
     op.drop_table("dividend_history")
     op.drop_table("price_history")
