@@ -1,6 +1,12 @@
-import { keepPreviousData, queryOptions, useMutation, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { z } from "zod";
-import { decimal, getJson, plainDate, sendJson } from "@/api/client";
+import { decimal, getJson, plainDate, sendEmpty, sendJson } from "@/api/client";
 
 const providerSchema = z.object({
   key: z.string(),
@@ -19,11 +25,27 @@ export const instrumentSchema = z.object({
   symbol: z.string(),
   currency: z.enum(["USD", "CAD"]),
   display_name: z.string().nullable(),
+  active: z.boolean(),
   price: decimal.nullable(),
   change_pct: decimal.nullable(),
   ttm_paid: decimal.nullable(),
   ttm_yield: decimal.nullable(),
 });
+
+const profileSchema = z.object({
+  exchange: z.string().nullable(),
+  asset_type: z.string().nullable(),
+  sector: z.string().nullable(),
+  industry: z.string().nullable(),
+  category: z.string().nullable(),
+  fund_family: z.string().nullable(),
+  expense_ratio: decimal.nullable(),
+  inception_date: plainDate.nullable(),
+  website: z.string().nullable(),
+  description: z.string().nullable(),
+});
+
+const instrumentDetailSchema = instrumentSchema.extend({ profile: profileSchema.nullable() });
 
 const barSchema = z.object({
   date: plainDate,
@@ -60,6 +82,8 @@ const dividendsSchema = z.object({
 
 export type Listing = z.infer<typeof listingSchema>;
 export type Instrument = z.infer<typeof instrumentSchema>;
+export type InstrumentDetail = z.infer<typeof instrumentDetailSchema>;
+export type Profile = z.infer<typeof profileSchema>;
 export type Bar = z.infer<typeof barSchema>;
 export type Payment = z.infer<typeof paymentSchema>;
 export type DividendYear = z.infer<typeof dividendYearSchema>;
@@ -76,8 +100,24 @@ export function useProvider() {
 export const instrumentQuery = (symbolId: string) =>
   queryOptions({
     queryKey: ["market", "instruments", symbolId],
-    queryFn: () => getJson(`/market/instruments/${encodeURIComponent(symbolId)}`, instrumentSchema),
+    queryFn: () =>
+      getJson(`/market/instruments/${encodeURIComponent(symbolId)}`, instrumentDetailSchema),
   });
+
+/** Every instrument query is refreshed, since the page may be keyed by a URL in another case. */
+export function useSetActive(symbolId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (active: boolean) =>
+      sendEmpty("POST", `/instruments/${encodeURIComponent(symbolId)}/active`, { active }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["market", "instruments"] }),
+        queryClient.invalidateQueries({ queryKey: ["market", "history", symbolId] }),
+        queryClient.invalidateQueries({ queryKey: ["watchlists"] }),
+      ]),
+  });
+}
 
 export function useHistory(symbolId: string, period: HistoryPeriod) {
   return useQuery({

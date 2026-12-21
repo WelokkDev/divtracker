@@ -1,4 +1,4 @@
-"""Price and dividend history, and corporate actions."""
+"""Price and dividend history, corporate actions, profiles, and deactivation."""
 
 import sqlalchemy as sa
 from alembic import op
@@ -84,9 +84,34 @@ def upgrade() -> None:
         sa.CheckConstraint("(establishment = 'manual') = (established_by IS NULL)"),
     )
     op.create_index("ix_corporate_actions_established_by", "corporate_actions", ["established_by"])
+    op.create_table(
+        "instrument_profiles",
+        sa.Column(
+            "symbol_id", sa.String(), sa.ForeignKey("instruments.symbol_id"), primary_key=True
+        ),
+        sa.Column("exchange", sa.String()),
+        sa.Column("asset_type", sa.String()),
+        sa.Column("sector", sa.String()),
+        sa.Column("industry", sa.String()),
+        sa.Column("category", sa.String()),
+        sa.Column("fund_family", sa.String()),
+        sa.Column("expense_ratio", sa.Numeric()),
+        sa.Column("inception_date", sa.String()),
+        sa.Column("website", sa.String()),
+        sa.Column("description", sa.String()),
+        sa.Column("provider", sa.String(), nullable=False),
+        sa.CheckConstraint("inception_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'"),
+        sa.CheckConstraint("expense_ratio >= 0 AND expense_ratio < 1"),
+    )
+    op.add_column(
+        "instruments",
+        sa.Column("active", sa.Boolean(), nullable=False, server_default=sa.true()),
+    )
 
 
 def downgrade() -> None:
+    op.drop_column("instruments", "active")
+    op.drop_table("instrument_profiles")
     op.drop_table("corporate_actions")
     op.drop_table("corporate_action_observations")
     op.drop_table("dividend_history")

@@ -3,6 +3,7 @@
 import hashlib
 import math
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
@@ -11,6 +12,7 @@ from app.adapters.market.base import (
     MarketProvider,
     ProviderBar,
     ProviderDividend,
+    ProviderProfile,
     ProviderQuote,
     ProviderSplit,
 )
@@ -33,6 +35,51 @@ PAYOUTS = {"MAPL": 4, "BRCH": 4, "CDAR.B": 4, "OAKU": 4, "SPRC": 12}
 
 # `(ex_date, old_shares, new_shares)`
 SPLITS = {"MAPL": [("2025-06-16", 1, 2)]}
+
+_STOCK = "Common Stock"
+
+PROFILES = {
+    "MAPL": ProviderProfile(
+        asset_type=_STOCK,
+        sector="Energy",
+        industry="Oil & Gas Midstream",
+        description="A made-up pipeline operator that moves crude oil and natural gas.",
+    ),
+    "BRCH": ProviderProfile(
+        asset_type=_STOCK,
+        sector="Financial Services",
+        industry="Banks",
+        description="A made-up retail and commercial bank.",
+    ),
+    "CDAR.B": ProviderProfile(
+        asset_type=_STOCK,
+        sector="Communication Services",
+        industry="Telecom Services",
+        description="The non-voting shares of a made-up wireless and cable company.",
+    ),
+    "OAKU": ProviderProfile(
+        asset_type=_STOCK,
+        sector="Utilities",
+        industry="Regulated Electric",
+        description="A made-up electric utility with regulated rates.",
+    ),
+    "ELMW": ProviderProfile(
+        asset_type=_STOCK,
+        sector="Financial Services",
+        industry="Insurance",
+        description="A made-up insurer that keeps its earnings and pays no dividend.",
+    ),
+    "SPRC": ProviderProfile(
+        asset_type="ETF",
+        category="Energy Equity",
+        fund_family="Spruce Funds",
+        expense_ratio=Decimal("0.0055"),
+        inception_date="2012-05-14",
+        description="A made-up fund that holds energy producers and pays monthly.",
+    ),
+}
+
+EXCHANGES = {"USD": "NYSE", "CAD": "TSX"}
 
 # Provider symbols look nothing like canonical ones, so one shown in the UI would stand out.
 LISTINGS = {
@@ -163,3 +210,9 @@ class DemoProvider(MarketProvider):
             for ex_date, old, new in SPLITS.get(listing.symbol, [])
             if start <= ex_date <= end
         ]
+
+    def profile(self, provider_symbol: str) -> ProviderProfile | None:
+        listing = LISTINGS.get(provider_symbol)
+        if listing is None:
+            return None
+        return replace(PROFILES[listing.symbol], exchange=EXCHANGES[listing.currency])

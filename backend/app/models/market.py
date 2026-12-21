@@ -5,6 +5,7 @@ from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
+from app.models.checks import plain_date
 
 
 class Quote(Base):
@@ -23,7 +24,7 @@ class PriceHistory(Base):
 
     __tablename__ = "price_history"
     __table_args__ = (
-        CheckConstraint("date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'"),
+        CheckConstraint(plain_date("date")),
         CheckConstraint("close > 0 AND close < 'Infinity'"),
     )
 
@@ -43,8 +44,8 @@ class DividendHistory(Base):
 
     __tablename__ = "dividend_history"
     __table_args__ = (
-        CheckConstraint("ex_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'"),
-        CheckConstraint("pay_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'"),
+        CheckConstraint(plain_date("ex_date")),
+        CheckConstraint(plain_date("pay_date")),
         CheckConstraint("amount > 0 AND amount < 'Infinity'"),
         CheckConstraint("currency ~ '^[A-Z]{3}$'"),
     )
@@ -54,4 +55,27 @@ class DividendHistory(Base):
     pay_date: Mapped[str | None]
     amount: Mapped[Decimal]
     currency: Mapped[str]
+    provider: Mapped[str]
+
+
+class InstrumentProfile(Base):
+    """Descriptive only: nothing computes with it."""
+
+    __tablename__ = "instrument_profiles"
+    __table_args__ = (
+        CheckConstraint(plain_date("inception_date")),
+        CheckConstraint("expense_ratio >= 0 AND expense_ratio < 1"),
+    )
+
+    symbol_id: Mapped[str] = mapped_column(ForeignKey("instruments.symbol_id"), primary_key=True)
+    exchange: Mapped[str | None]
+    asset_type: Mapped[str | None]
+    sector: Mapped[str | None]
+    industry: Mapped[str | None]
+    category: Mapped[str | None]
+    fund_family: Mapped[str | None]
+    expense_ratio: Mapped[Decimal | None]
+    inception_date: Mapped[str | None]
+    website: Mapped[str | None]
+    description: Mapped[str | None]
     provider: Mapped[str]

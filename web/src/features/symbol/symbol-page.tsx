@@ -5,9 +5,11 @@ import { instrumentQuery } from "@/api/market";
 import { buttonClass } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { TabNav, tabClass } from "@/components/ui/tabs";
+import { DeactivateButton, InactiveNotice } from "@/features/symbol/active-controls";
 import { CorporateActionsCard } from "@/features/symbol/corporate-actions-card";
 import { DividendCard } from "@/features/symbol/dividend-card";
 import { PriceCard } from "@/features/symbol/price-card";
+import { ProfileCard } from "@/features/symbol/profile-card";
 import { SymbolHeader } from "@/features/symbol/symbol-header";
 
 export type SymbolTab = "overview" | "actions";
@@ -24,7 +26,8 @@ export function SymbolPage({ symbolId, tab }: SymbolPageProps) {
   return (
     <div className="space-y-4">
       <SymbolHeader instrument={instrument} />
-      <div className="border-b">
+      {!instrument.active && <InactiveNotice instrument={instrument} />}
+      <div className="flex items-center border-b">
         <TabNav label="Symbol sections">
           {TABS.map((item) => (
             <Link
@@ -40,6 +43,7 @@ export function SymbolPage({ symbolId, tab }: SymbolPageProps) {
             </Link>
           ))}
         </TabNav>
+        {instrument.active && <DeactivateButton instrument={instrument} />}
       </div>
       {tab === "actions" ? (
         <CorporateActionsCard instrument={instrument} />
@@ -47,6 +51,7 @@ export function SymbolPage({ symbolId, tab }: SymbolPageProps) {
         <>
           <PriceCard instrument={instrument} />
           <DividendCard instrument={instrument} />
+          <ProfileCard profile={instrument.profile} />
         </>
       )}
     </div>

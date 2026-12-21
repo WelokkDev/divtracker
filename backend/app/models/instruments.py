@@ -1,4 +1,4 @@
-from sqlalchemy import CheckConstraint, ForeignKey, UniqueConstraint
+from sqlalchemy import CheckConstraint, ForeignKey, UniqueConstraint, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -18,6 +18,8 @@ class Instrument(Base):
     symbol: Mapped[str]
     currency: Mapped[str]
     display_name: Mapped[str | None]
+    active: Mapped[bool] = mapped_column(server_default=true())
+    """An inactive instrument keeps what is stored but is never fetched again."""
 
 
 class ProviderSymbol(Base):

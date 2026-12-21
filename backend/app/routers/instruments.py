@@ -13,9 +13,9 @@ from app.accounting.corporate_actions import Disposition, Establishment, Resolut
 from app.instruments import corporate_actions
 from app.instruments.history import utc_today
 from app.instruments.identity import clean_symbol_id
-from app.instruments.registry import refresh_history
+from app.instruments.registry import refresh_history, reload_instrument
 from app.models import CorporateAction, CorporateActionObservation, Instrument
-from app.routers.deps import MAX_ID, ProviderDep, SessionDep
+from app.routers.deps import MAX_ID, ProviderDep, SessionDep, provider_errors
 from app.routers.schemas import PlainDecimal
 
 router = APIRouter(prefix="/instruments/{symbol_id}", tags=["instruments"])
@@ -30,6 +30,12 @@ class SplitIn(BaseModel):
     ex_date: str
     old_shares: Shares
     new_shares: Shares
+
+
+class ActiveIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    active: bool
 
 
 class ResolutionIn(BaseModel):
@@ -92,6 +98,20 @@ def _refusals() -> Iterator[None]:
         raise HTTPException(409, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/active", status_code=204)
+def set_active(symbol_id: str, body: ActiveIn, session: SessionDep, provider: ProviderDep) -> None:
+    """Reactivating fetches the quote and every series, the price series in full; when the
+    provider cannot be reached, the instrument stays inactive."""
+    instrument = session.get_one(Instrument, _instrument(session, symbol_id))
+    reactivated = body.active and not instrument.active
+    instrument.active = body.active
+    if reactivated:
+        session.flush()
+        with provider_errors(provider):
+            reload_instrument(session, provider, instrument.symbol_id)
+    session.commit()
 
 
 @router.get("/corporate-actions")

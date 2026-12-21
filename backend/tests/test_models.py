@@ -2,10 +2,13 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
+from alembic.autogenerate import compare_metadata
+from alembic.runtime.migration import MigrationContext
 from sqlalchemy import insert, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.db import Base
 from app.instruments.identity import make_symbol_id
 from app.models import (
     CorporateAction,
@@ -283,3 +286,9 @@ def test_an_instrument_has_one_fact_per_ex_date(session: Session) -> None:
         session.execute(
             insert(CorporateAction).values(_fact_row(old_shares=Decimal(1), new_shares=Decimal(2)))
         )
+
+
+def test_the_models_match_the_migrations(session: Session) -> None:
+    context = MigrationContext.configure(session.connection())
+
+    assert compare_metadata(context, Base.metadata) == []

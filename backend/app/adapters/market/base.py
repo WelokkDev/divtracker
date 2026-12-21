@@ -17,6 +17,7 @@ class Capability(StrEnum):
     HISTORY = "history"
     DIVIDENDS = "dividends"
     SPLITS = "splits"
+    PROFILE = "profile"
 
 
 @dataclass(frozen=True)
@@ -74,6 +75,24 @@ class ProviderSplit:
     new_shares: Decimal
 
 
+@dataclass(frozen=True)
+class ProviderProfile:
+    """A field the provider does not know is `None`."""
+
+    exchange: str | None = None
+    asset_type: str | None = None
+    sector: str | None = None
+    industry: str | None = None
+    category: str | None = None
+    fund_family: str | None = None
+    expense_ratio: Decimal | None = None
+    """A fraction: 0.0035 is 0.35%."""
+    inception_date: str | None = None
+    """`YYYY-MM-DD`."""
+    website: str | None = None
+    description: str | None = None
+
+
 class MarketProvider(ABC):
     """An empty result means the provider answered and had nothing. A failure to get an answer,
     such as an outage, raises: it must never look like an unknown ticker or a missing price."""
@@ -125,4 +144,9 @@ class MarketProvider(ABC):
         Dates are `YYYY-MM-DD`. An unknown symbol gives `[]`. Required unless `lacks` declares
         `Capability.SPLITS`.
         """
+        raise NotImplementedError
+
+    def profile(self, provider_symbol: str) -> ProviderProfile | None:
+        """What the instrument is, or `None` for an unknown symbol. Required unless `lacks`
+        declares `Capability.PROFILE`."""
         raise NotImplementedError

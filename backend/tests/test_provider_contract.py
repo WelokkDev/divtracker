@@ -18,6 +18,7 @@ from app.adapters.market.base import (
     MarketProvider,
     ProviderBar,
     ProviderDividend,
+    ProviderProfile,
     ProviderSplit,
 )
 from app.adapters.market.loader import load_provider
@@ -242,3 +243,25 @@ def test_closes_are_on_todays_share_basis(
         compared += 1
     if not compared:
         pytest.skip("the example has no split with a close on both sides of its ex-date")
+
+
+@pytest.fixture(scope="module")
+def with_profile(provider: MarketProvider) -> MarketProvider:
+    if Capability.PROFILE in provider.lacks:
+        pytest.skip("this provider declares it has no profiles")
+    return provider
+
+
+def test_profiles_are_well_formed(with_profile: MarketProvider, listings: list[Listing]) -> None:
+    for listing in listings:
+        profile = with_profile.profile(listing.provider_symbol)
+        assert isinstance(profile, ProviderProfile)
+        if profile.expense_ratio is not None:
+            assert isinstance(profile.expense_ratio, Decimal)
+            assert 0 <= profile.expense_ratio < 1
+        assert profile.inception_date is None or DATE.fullmatch(profile.inception_date)
+        assert profile.website is None or profile.website.startswith(("https://", "http://"))
+
+
+def test_an_unknown_ticker_has_no_profile(with_profile: MarketProvider) -> None:
+    assert with_profile.profile(UNKNOWN) is None

@@ -26,14 +26,19 @@ def positive(value: Decimal | None) -> Decimal | None:
 
 
 def top_up_history(
-    session: Session, provider: MarketProvider, symbol_id: str, provider_symbol: str, today: str
+    session: Session,
+    provider: MarketProvider,
+    symbol_id: str,
+    provider_symbol: str,
+    today: str,
+    full: bool = False,
 ) -> int:
     """Store new bars for one instrument and return how many were written.
 
-    The latest stored bar is fetched again because it may have been stored mid-session. For a
-    week after a split is recorded, by a provider's report or by hand, the full series is fetched
-    instead, so every bar ends up on the provider's new share basis. A fetch that returns bars
-    replaces those from any other provider, so a series never mixes sources.
+    The latest stored bar is fetched again because it may have been stored mid-session. The full
+    series is fetched instead when `full` is set, or for a week after a split is recorded, by a
+    provider's report or by hand, so every bar ends up on the provider's new share basis. A fetch
+    that returns bars replaces those from any other provider, so a series never mixes sources.
     """
     if Capability.HISTORY in provider.lacks:
         return 0
@@ -43,7 +48,7 @@ def top_up_history(
         )
     )
     since = datetime.fromisoformat(today).replace(tzinfo=UTC) - timedelta(days=_AFTER_SPLIT_DAYS)
-    if _split_recorded_since(session, symbol_id, since):
+    if full or _split_recorded_since(session, symbol_id, since):
         latest = None
     rows = {
         bar.date: {

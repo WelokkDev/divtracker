@@ -204,6 +204,8 @@ def test_an_instrument_comes_with_its_quote(session: Session, client: TestClient
         "change_pct": "0.1000",
         "ttm_paid": None,
         "ttm_yield": None,
+        "active": True,
+        "profile": None,
     }
 
 

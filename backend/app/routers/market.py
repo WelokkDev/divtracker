@@ -3,14 +3,14 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Row, select
 
 from app.accounting.distributions import Frequency, Pattern, frequency, pattern
 from app.instruments.history import history_window, utc_today
 from app.instruments.identity import clean_symbol, clean_symbol_id
 from app.instruments.quotes import relative_change
-from app.models import DividendHistory, Instrument, PriceHistory
+from app.models import DividendHistory, Instrument, InstrumentProfile, PriceHistory
 from app.routers.deps import ProviderDep, SessionDep, provider_errors
 from app.routers.schemas import InstrumentOut, PlainDecimal, instrument_select, instruments_out
 
@@ -31,6 +31,26 @@ class ListingOut(BaseModel):
     symbol: str
     currency: str
     name: str | None
+
+
+class ProfileOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    exchange: str | None
+    asset_type: str | None
+    sector: str | None
+    industry: str | None
+    category: str | None
+    fund_family: str | None
+    expense_ratio: PlainDecimal | None
+    """A fraction: 0.0035 is 0.35%."""
+    inception_date: str | None
+    website: str | None
+    description: str | None
+
+
+class InstrumentDetailOut(InstrumentOut):
+    profile: ProfileOut | None
 
 
 class BarOut(BaseModel):
@@ -88,7 +108,7 @@ def lookup(body: LookupIn, provider: ProviderDep) -> list[ListingOut]:
 
 
 @router.get("/instruments/{symbol_id}")
-def get_instrument(symbol_id: str, session: SessionDep) -> InstrumentOut:
+def get_instrument(symbol_id: str, session: SessionDep) -> InstrumentDetailOut:
     clean = clean_symbol_id(symbol_id)
     row = (
         session.execute(instrument_select().where(Instrument.symbol_id == clean)).first()
@@ -97,7 +117,11 @@ def get_instrument(symbol_id: str, session: SessionDep) -> InstrumentOut:
     )
     if row is None:
         raise HTTPException(404, "Instrument not found")
-    return instruments_out(session, [row], utc_today())[0]
+    profile = session.get(InstrumentProfile, row.symbol_id)
+    return InstrumentDetailOut(
+        **instruments_out(session, [row], utc_today())[0].model_dump(),
+        profile=None if profile is None else ProfileOut.model_validate(profile),
+    )
 
 
 @router.get("/history/{symbol_id}")

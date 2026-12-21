@@ -241,6 +241,7 @@ def test_the_response_exposes_no_registry_or_provider_vocabulary(
         "symbol",
         "currency",
         "display_name",
+        "active",
         "price",
         "change_pct",
         "ttm_paid",

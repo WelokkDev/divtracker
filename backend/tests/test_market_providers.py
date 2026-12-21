@@ -6,7 +6,7 @@ import pytest
 
 from app.accounting.distributions import Frequency, Pattern, frequency, pattern
 from app.adapters.market.base import Listing, MarketProvider, ProviderQuote, ProviderSplit
-from app.adapters.market.demo import DemoProvider
+from app.adapters.market.demo import LISTINGS, DemoProvider
 from app.adapters.market.loader import load_provider
 
 
@@ -114,3 +114,15 @@ def test_demo_reports_the_maple_split_for_both_listings() -> None:
         ]
         assert demo.splits(provider_symbol, "2025-06-17", "2026-12-31") == []
     assert demo.splits("DEMO:BRCH@CAD", "2010-01-01", "2026-12-31") == []
+
+
+def test_demo_profiles_name_the_exchange_of_each_listing() -> None:
+    demo = DemoProvider()
+
+    usd = demo.profile("DEMO:MAPL@USD")
+    cad = demo.profile("DEMO:MAPL@CAD")
+
+    assert usd is not None and cad is not None
+    assert (usd.exchange, cad.exchange) == ("NYSE", "TSX")
+    assert usd.sector == cad.sector == "Energy"
+    assert all(demo.profile(provider_symbol) for provider_symbol in LISTINGS)

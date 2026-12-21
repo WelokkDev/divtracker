@@ -1,10 +1,11 @@
-import type { Instrument } from "@/api/market";
+import type { InstrumentDetail } from "@/api/market";
 import { Change } from "@/components/ui/change";
 import { Unavailable } from "@/components/ui/unavailable";
 import { Value } from "@/components/ui/value";
 import { formatPrice } from "@/lib/format";
 
-export function SymbolHeader({ instrument }: { instrument: Instrument }) {
+export function SymbolHeader({ instrument }: { instrument: InstrumentDetail }) {
+  const listing = [instrument.profile?.exchange, instrument.profile?.asset_type].filter(Boolean);
   return (
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0 space-y-1">
@@ -14,6 +15,7 @@ export function SymbolHeader({ instrument }: { instrument: Instrument }) {
         </h1>
         <p className="truncate text-sm text-muted-foreground">
           {instrument.display_name ?? <Unavailable />}
+          {listing.length > 0 && ` · ${listing.join(" · ")}`}
         </p>
       </div>
       <div className="text-right tabular-nums">

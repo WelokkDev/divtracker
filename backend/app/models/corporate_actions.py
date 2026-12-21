@@ -6,8 +6,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.accounting.corporate_actions import Disposition, Establishment
 from app.db import Base
+from app.models.checks import one_of, plain_date
 
-_EX_DATE = "ex_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'"
 _LOWEST_TERMS = (
     "old_shares > 0 AND old_shares < 'Infinity' AND new_shares > 0 AND new_shares < 'Infinity'"
     " AND old_shares <> new_shares"
@@ -16,19 +16,15 @@ _LOWEST_TERMS = (
 )
 
 
-def _one_of(column: str, values: type[Disposition] | type[Establishment]) -> str:
-    return f"{column} IN ({', '.join(f"'{value}'" for value in values)})"
-
-
 class CorporateActionObservation(Base):
     """A split as a provider reported it, and where that report stands against the fact."""
 
     __tablename__ = "corporate_action_observations"
     __table_args__ = (
         UniqueConstraint("symbol_id", "ex_date", "old_shares", "new_shares", "provider"),
-        CheckConstraint(_EX_DATE),
+        CheckConstraint(plain_date("ex_date")),
         CheckConstraint(_LOWEST_TERMS),
-        CheckConstraint(_one_of("disposition", Disposition)),
+        CheckConstraint(one_of("disposition", Disposition)),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -51,9 +47,9 @@ class CorporateAction(Base):
     __tablename__ = "corporate_actions"
     __table_args__ = (
         UniqueConstraint("symbol_id", "ex_date"),
-        CheckConstraint(_EX_DATE),
+        CheckConstraint(plain_date("ex_date")),
         CheckConstraint(_LOWEST_TERMS),
-        CheckConstraint(_one_of("establishment", Establishment)),
+        CheckConstraint(one_of("establishment", Establishment)),
         CheckConstraint("(establishment = 'manual') = (established_by IS NULL)"),
     )
 
