@@ -1,9 +1,10 @@
+from decimal import Decimal
 from unittest.mock import patch
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.adapters.market.base import Listing, MarketProvider
+from app.adapters.market.base import Listing, MarketProvider, ProviderQuote
 from app.adapters.market.demo import DemoProvider
 from app.instruments.quotes import refresh_quotes
 from app.instruments.registry import provider_symbols
@@ -36,6 +37,17 @@ def test_unmapped_instruments_are_mapped_and_quoted(session: Session) -> None:
         "MAPL_USD": (expected["DEMO:MAPL@USD"].price, expected["DEMO:MAPL@USD"].previous_close),
         "BRCH_CAD": (expected["DEMO:BRCH@CAD"].price, expected["DEMO:BRCH@CAD"].previous_close),
     }
+
+
+def test_a_price_that_cannot_be_one_is_stored_as_unknown(session: Session) -> None:
+    add_instruments(session, "MAPL_USD")
+    demo = DemoProvider()
+    quote = ProviderQuote(Decimal("NaN"), Decimal(0))
+
+    with patch.object(demo, "quotes", return_value={"DEMO:MAPL@USD": quote}):
+        assert _refresh(session, demo) == 0
+
+    assert session.execute(select(Quote.price, Quote.previous_close)).one() == (None, None)
 
 
 def test_an_instrument_the_provider_does_not_list_is_left_alone(session: Session) -> None:
