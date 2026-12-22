@@ -6,7 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { z } from "zod";
-import { decimal, getJson, plainDate, sendEmpty, sendJson } from "@/api/client";
+import { currency, decimal, getJson, plainDate, sendEmpty, sendJson } from "@/api/client";
 
 const providerSchema = z.object({
   key: z.string(),
@@ -16,14 +16,17 @@ const providerSchema = z.object({
 
 const listingSchema = z.object({
   symbol: z.string(),
-  currency: z.enum(["USD", "CAD"]),
+  currency,
   name: z.string().nullable(),
 });
 
-export const instrumentSchema = z.object({
+export const instrumentRefSchema = z.object({
   symbol_id: z.string(),
   symbol: z.string(),
-  currency: z.enum(["USD", "CAD"]),
+  currency,
+});
+
+export const instrumentSchema = instrumentRefSchema.extend({
   display_name: z.string().nullable(),
   active: z.boolean(),
   price: decimal.nullable(),
@@ -81,6 +84,7 @@ const dividendsSchema = z.object({
 });
 
 export type Listing = z.infer<typeof listingSchema>;
+export type InstrumentRef = z.infer<typeof instrumentRefSchema>;
 export type Instrument = z.infer<typeof instrumentSchema>;
 export type InstrumentDetail = z.infer<typeof instrumentDetailSchema>;
 export type Profile = z.infer<typeof profileSchema>;

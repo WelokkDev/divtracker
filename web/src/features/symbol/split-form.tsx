@@ -1,26 +1,10 @@
-import { type ComponentProps, type FormEvent, useId, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { decimal } from "@/api/client";
 import { useEnterSplit } from "@/api/corporate-actions";
 import { Button } from "@/components/ui/button";
 import { ErrorText } from "@/components/ui/error-text";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-
-type FieldProps = Omit<ComponentProps<"input">, "className" | "id"> & {
-  label: string;
-  width: string;
-};
-
-function Field({ label, width, ...input }: FieldProps) {
-  const id = useId();
-  return (
-    <div className={`space-y-1 ${width}`}>
-      <label htmlFor={id} className="block text-xs text-muted-foreground">
-        {label}
-      </label>
-      <Input id={id} {...input} />
-    </div>
-  );
-}
 
 const EMPTY = { ex_date: "", new_shares: "", old_shares: "" };
 
@@ -55,28 +39,43 @@ export function SplitForm({ symbolId }: { symbolId: string }) {
         </p>
       </div>
       <div className="flex flex-wrap items-end gap-2">
-        <Field
-          label="Ex-date"
-          width="w-40"
-          type="date"
-          value={split.ex_date}
-          onChange={(event) => change("ex_date", event.target.value)}
-        />
-        <Field
-          label="New shares"
-          width="w-24"
-          inputMode="decimal"
-          value={split.new_shares}
-          onChange={(event) => change("new_shares", event.target.value)}
-        />
+        <div className="w-40">
+          <Field label="Ex-date">
+            {(id) => (
+              <Input
+                id={id}
+                type="date"
+                value={split.ex_date}
+                onChange={(event) => change("ex_date", event.target.value)}
+              />
+            )}
+          </Field>
+        </div>
+        <div className="w-24">
+          <Field label="New shares">
+            {(id) => (
+              <Input
+                id={id}
+                inputMode="decimal"
+                value={split.new_shares}
+                onChange={(event) => change("new_shares", event.target.value)}
+              />
+            )}
+          </Field>
+        </div>
         <span className="pb-1.5 text-sm text-muted-foreground">for</span>
-        <Field
-          label="Old shares"
-          width="w-24"
-          inputMode="decimal"
-          value={split.old_shares}
-          onChange={(event) => change("old_shares", event.target.value)}
-        />
+        <div className="w-24">
+          <Field label="Old shares">
+            {(id) => (
+              <Input
+                id={id}
+                inputMode="decimal"
+                value={split.old_shares}
+                onChange={(event) => change("old_shares", event.target.value)}
+              />
+            )}
+          </Field>
+        </div>
         <Button type="submit" disabled={!ready || enter.isPending}>
           {enter.isPending ? "Saving…" : "Add split"}
         </Button>

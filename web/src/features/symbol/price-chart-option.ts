@@ -10,7 +10,7 @@ import {
   valueAxis,
 } from "@/features/symbol/chart-base";
 import type { ChartTokens } from "@/hooks/use-chart-tokens";
-import { formatPrice } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 
 export type ChartMode = "line" | "candle";
 
@@ -45,7 +45,7 @@ function periodStarts(dates: string[], label: (date: string) => string): Set<num
 }
 
 function price(value: string | null): string {
-  return value === null ? "Unavailable" : formatPrice(value);
+  return value === null ? "Unavailable" : formatMoney(value);
 }
 
 function barTooltip(bar: Bar, mode: ChartMode): string {

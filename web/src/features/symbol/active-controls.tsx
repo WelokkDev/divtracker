@@ -2,8 +2,9 @@ import { PowerOff } from "lucide-react";
 import { useState } from "react";
 import { type InstrumentDetail, useSetActive } from "@/api/market";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ErrorText } from "@/components/ui/error-text";
+import { symbolText } from "@/lib/symbol";
 
 export function DeactivateButton({ instrument }: { instrument: InstrumentDetail }) {
   const [open, setOpen] = useState(false);
@@ -15,31 +16,17 @@ export function DeactivateButton({ instrument }: { instrument: InstrumentDetail 
         Deactivate
       </Button>
       {open && (
-        <Dialog
-          title={`Deactivate ${instrument.symbol} ${instrument.currency}?`}
+        <ConfirmDialog
+          title={`Deactivate ${symbolText(instrument)}?`}
+          confirmLabel="Deactivate"
+          pending={setActive.isPending}
+          error={setActive.error}
+          onConfirm={() => setActive.mutate(false, { onSuccess: () => setOpen(false) })}
           onClose={() => setOpen(false)}
         >
-          <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              Use this when the provider's data for it is wrong. Its price, history, dividends,
-              splits and profile stop refreshing. What is stored stays, and you can reactivate it at
-              any time.
-            </p>
-            <ErrorText>{setActive.error?.message}</ErrorText>
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" onClick={() => setOpen(false)}>
-                Cancel
-              </Button>
-              <Button
-                variant="destructive"
-                disabled={setActive.isPending}
-                onClick={() => setActive.mutate(false, { onSuccess: () => setOpen(false) })}
-              >
-                Deactivate
-              </Button>
-            </div>
-          </div>
-        </Dialog>
+          Use this when the provider's data for it is wrong. Its price, history, dividends, splits
+          and profile stop refreshing. What is stored stays, and you can reactivate it at any time.
+        </ConfirmDialog>
       )}
     </>
   );

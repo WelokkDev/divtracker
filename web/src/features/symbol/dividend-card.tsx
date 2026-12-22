@@ -13,6 +13,7 @@ import { DividendTable } from "@/features/symbol/dividend-table";
 import { PerShare } from "@/features/symbol/per-share";
 import { useChartTokens } from "@/hooks/use-chart-tokens";
 import { formatPercent, formatPerShare } from "@/lib/format";
+import { symbolText } from "@/lib/symbol";
 
 function Stat({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -82,10 +83,7 @@ export function DividendCard({ instrument }: { instrument: Instrument }) {
             </Stat>
           </dl>
           {option ? (
-            <Chart
-              option={option}
-              label={`${instrument.symbol} ${instrument.currency} dividends by year`}
-            />
+            <Chart option={option} label={`${symbolText(instrument)} dividends by year`} />
           ) : (
             <p className="text-xs text-muted-foreground">
               Payments are in more than one currency, so they are not totalled by year.

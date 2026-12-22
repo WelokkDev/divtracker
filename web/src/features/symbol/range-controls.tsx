@@ -1,7 +1,8 @@
 import { CalendarRange } from "lucide-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 import type { HistoryPeriod } from "@/api/market";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Segment, Segmented } from "@/components/ui/segmented";
 
@@ -18,24 +19,6 @@ type RangeControlsProps = {
   period: HistoryPeriod;
   onChange: (period: HistoryPeriod) => void;
 };
-
-type DateFieldProps = {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-};
-
-function DateField({ label, value, onChange }: DateFieldProps) {
-  const id = useId();
-  return (
-    <div className="w-40 space-y-1">
-      <label htmlFor={id} className="block text-xs text-muted-foreground">
-        {label}
-      </label>
-      <Input id={id} type="date" value={value} onChange={(event) => onChange(event.target.value)} />
-    </div>
-  );
-}
 
 export function RangeControls({ period, onChange }: RangeControlsProps) {
   const [open, setOpen] = useState(false);
@@ -78,8 +61,30 @@ export function RangeControls({ period, onChange }: RangeControlsProps) {
             }
           }}
         >
-          <DateField label="From" value={from} onChange={setFrom} />
-          <DateField label="To" value={to} onChange={setTo} />
+          <div className="w-40">
+            <Field label="From">
+              {(id) => (
+                <Input
+                  id={id}
+                  type="date"
+                  value={from}
+                  onChange={(event) => setFrom(event.target.value)}
+                />
+              )}
+            </Field>
+          </div>
+          <div className="w-40">
+            <Field label="To">
+              {(id) => (
+                <Input
+                  id={id}
+                  type="date"
+                  value={to}
+                  onChange={(event) => setTo(event.target.value)}
+                />
+              )}
+            </Field>
+          </div>
           <Button type="submit" disabled={!valid}>
             Apply
           </Button>

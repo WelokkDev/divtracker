@@ -10,7 +10,8 @@ import { CardError, CardSkeleton } from "@/features/symbol/card-states";
 import { type ChartMode, hasCandle, priceChartOption } from "@/features/symbol/price-chart-option";
 import { RangeControls } from "@/features/symbol/range-controls";
 import { useChartTokens } from "@/hooks/use-chart-tokens";
-import { formatPrice } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
+import { symbolText } from "@/lib/symbol";
 
 function Readout({ bar, mode, hovered }: { bar: Bar; mode: ChartMode; hovered: boolean }) {
   const cells: [string, string | null][] =
@@ -31,7 +32,7 @@ function Readout({ bar, mode, hovered }: { bar: Bar; mode: ChartMode; hovered: b
         {cells.map(([label, value]) => (
           <span key={label}>
             <span className="mr-1 text-xs font-normal text-muted-foreground">{label}</span>
-            <Value value={value} format={formatPrice} />
+            <Value value={value} format={formatMoney} />
           </span>
         ))}
       </div>
@@ -98,7 +99,7 @@ export function PriceCard({ instrument }: { instrument: Instrument }) {
         <>
           <Chart
             option={option}
-            label={`${instrument.symbol} ${instrument.currency} price history`}
+            label={`${symbolText(instrument)} price history`}
             onHover={setHovered}
           />
           {skipped > 0 && (

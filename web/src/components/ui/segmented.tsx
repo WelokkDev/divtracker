@@ -26,3 +26,31 @@ export function Segment({ active, ...props }: SegmentProps) {
     />
   );
 }
+
+type SegmentedFilterProps<T extends string> = {
+  label: string;
+  options: readonly T[];
+  value: T | undefined;
+  onChange: (value: T | undefined) => void;
+};
+
+/** `undefined` is the "All" segment. */
+export function SegmentedFilter<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: SegmentedFilterProps<T>) {
+  return (
+    <Segmented label={label}>
+      <Segment active={value === undefined} onClick={() => onChange(undefined)}>
+        All
+      </Segment>
+      {options.map((option) => (
+        <Segment key={option} active={value === option} onClick={() => onChange(option)}>
+          {option}
+        </Segment>
+      ))}
+    </Segmented>
+  );
+}

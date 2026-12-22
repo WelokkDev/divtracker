@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { getJson, sendJson } from "@/api/client";
+import { formatAccount } from "@/lib/format";
 
 const accountSchema = z.object({ id: z.number().int(), name: z.string() });
 
@@ -19,6 +20,15 @@ export function usePortfolios() {
     queryKey: KEY,
     queryFn: () => getJson("/portfolios", z.array(portfolioSchema)),
   });
+}
+
+export function accountOptions(portfolios: readonly Portfolio[]) {
+  return portfolios.flatMap((portfolio) =>
+    portfolio.accounts.map((account) => ({
+      value: String(account.id),
+      label: formatAccount(portfolio.name, account.name),
+    })),
+  );
 }
 
 export function useCreatePortfolio() {

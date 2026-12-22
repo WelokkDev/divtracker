@@ -2,7 +2,7 @@ import type { InstrumentDetail } from "@/api/market";
 import { Change } from "@/components/ui/change";
 import { Unavailable } from "@/components/ui/unavailable";
 import { Value } from "@/components/ui/value";
-import { formatPrice } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 
 export function SymbolHeader({ instrument }: { instrument: InstrumentDetail }) {
   const listing = [instrument.profile?.exchange, instrument.profile?.asset_type].filter(Boolean);
@@ -20,7 +20,7 @@ export function SymbolHeader({ instrument }: { instrument: InstrumentDetail }) {
       </div>
       <div className="text-right tabular-nums">
         <p className="text-xl font-semibold">
-          <Value value={instrument.price} format={formatPrice} />
+          <Value value={instrument.price} format={formatMoney} />
         </p>
         <p className="text-sm">
           <Change value={instrument.change_pct} />

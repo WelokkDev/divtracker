@@ -7,6 +7,8 @@ import {
   useResolveConflict,
 } from "@/api/corporate-actions";
 import type { Instrument } from "@/api/market";
+import { DataTable } from "@/components/table/data-table";
+import type { Column } from "@/components/table/table-config";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -23,59 +25,47 @@ function source(split: Split): string {
   return split.establishment === "resolution" ? `${reported}, chosen over a conflict` : reported;
 }
 
+const SPLIT_COLUMNS: Column<Split>[] = [
+  { id: "ex_date", header: "Ex-date", cell: (split) => split.ex_date },
+  {
+    id: "split",
+    header: "Split",
+    cell: (split) => formatSplit(split.old_shares, split.new_shares),
+  },
+  {
+    id: "source",
+    header: "Source",
+    cell: (split) => (
+      <>
+        {source(split)}
+        <span className="block text-xs text-muted-foreground">Recorded {split.recorded_on}</span>
+      </>
+    ),
+  },
+];
+
 function SplitTable({ splits, symbolId }: { splits: Split[]; symbolId: string }) {
   const remove = useRemoveSplit(symbolId);
   return (
     <div className="space-y-2">
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full text-sm">
-          <thead className="border-b text-xs text-muted-foreground">
-            <tr>
-              <th scope="col" className="px-3 py-2 text-left font-medium">
-                Ex-date
-              </th>
-              <th scope="col" className="px-3 py-2 text-left font-medium">
-                Split
-              </th>
-              <th scope="col" className="px-3 py-2 text-left font-medium">
-                Source
-              </th>
-              <th scope="col">
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y">
-            {splits.map((split) => (
-              <tr key={split.id}>
-                <td className="px-3 py-2 tabular-nums">{split.ex_date}</td>
-                <td className="px-3 py-2 tabular-nums">
-                  {formatSplit(split.old_shares, split.new_shares)}
-                </td>
-                <td className="px-3 py-2">
-                  {source(split)}
-                  <span className="block text-xs text-muted-foreground">
-                    Recorded {split.recorded_on}
-                  </span>
-                </td>
-                <td className="px-1 py-1 text-right">
-                  {split.establishment === "manual" && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Remove the split of ${split.ex_date}`}
-                      disabled={remove.isPending}
-                      onClick={() => remove.mutate(split.id)}
-                    >
-                      <Trash2 aria-hidden="true" />
-                    </Button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        columns={SPLIT_COLUMNS}
+        rows={splits}
+        rowKey={(split) => split.id}
+        actions={(split) =>
+          split.establishment === "manual" && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={`Remove the split of ${split.ex_date}`}
+              disabled={remove.isPending}
+              onClick={() => remove.mutate(split.id)}
+            >
+              <Trash2 aria-hidden="true" />
+            </Button>
+          )
+        }
+      />
       <ErrorText>{remove.error?.message}</ErrorText>
     </div>
   );
