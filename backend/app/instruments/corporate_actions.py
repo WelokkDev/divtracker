@@ -16,18 +16,13 @@ from app.accounting.corporate_actions import (
     split_terms,
 )
 from app.adapters.market.base import Capability, MarketProvider
-from app.instruments.history import HISTORY_START
+from app.errors import NotFound, Refused
 from app.models import CorporateAction, CorporateActionObservation, Instrument
 
 logger = logging.getLogger(__name__)
 
-
-class NotFound(LookupError):
-    """The message names what is missing."""
-
-
-class Refused(Exception):
-    """The request conflicts with what is recorded. The message says why."""
+SPLITS_START = "1900-01-01"
+"""Earlier than the price history: a position can be older, and needs every split since."""
 
 
 def record_splits(
@@ -43,13 +38,13 @@ def record_splits(
     if Capability.SPLITS in provider.lacks:
         return 0
     reported: set[SplitTerms] = set()
-    for split in provider.splits(provider_symbol, HISTORY_START, today):
+    for split in provider.splits(provider_symbol, SPLITS_START, today):
         try:
             terms = split_terms(split.ex_date, split.old_shares, split.new_shares)
         except ValueError as exc:
             logger.warning("skipped a split of %s from %s: %s", symbol_id, provider.name, exc)
             continue
-        if HISTORY_START <= terms.ex_date <= today:
+        if SPLITS_START <= terms.ex_date <= today:
             reported.add(terms)
     if not reported:
         return 0

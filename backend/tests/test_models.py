@@ -11,6 +11,8 @@ from sqlalchemy.orm import Session
 from app.db import Base
 from app.instruments.identity import make_symbol_id
 from app.models import (
+    Account,
+    Activity,
     CorporateAction,
     CorporateActionObservation,
     DividendHistory,
@@ -19,6 +21,7 @@ from app.models import (
     Portfolio,
     PriceHistory,
     ProviderSymbol,
+    TradeDetail,
     Watchlist,
     WatchlistItem,
 )
@@ -294,6 +297,100 @@ def test_the_models_match_the_migrations(session: Session) -> None:
     context = MigrationContext.configure(session.connection())
 
     assert compare_metadata(context, Base.metadata) == []
+
+
+def _activity(session: Session, **values: object) -> Activity:
+    if session.get(Instrument, "ABC_USD") is None:
+        session.add(_instrument("ABC", "USD"))
+        session.flush()
+    account = session.scalar(select(Account.id))
+    if account is None:
+        portfolio = Portfolio(name="Mine")
+        session.add(portfolio)
+        session.flush()
+        session.add(Account(portfolio_id=portfolio.id, name="TFSA"))
+        session.flush()
+        account = session.scalars(select(Account.id)).one()
+    activity = Activity(
+        **{
+            "account_id": account,
+            "symbol_id": "ABC_USD",
+            "event_type": "BUY",
+            "effective_date": "2026-03-09",
+            "same_day_order": 0,
+            "lifecycle_status": "active",
+            "source": "manual",
+            "created_at": datetime.now(UTC),
+            **values,
+        }
+    )
+    session.add(activity)
+    session.flush()
+    return activity
+
+
+def test_two_active_trades_never_share_an_order(session: Session) -> None:
+    _activity(session)
+    voided = {"lifecycle_changed_at": datetime.now(UTC), "lifecycle_change_reason": "deleted"}
+    _activity(session, lifecycle_status="voided", **voided)
+
+    with pytest.raises(IntegrityError):
+        _activity(session)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"lifecycle_status": "voided"},
+        {"lifecycle_changed_at": datetime(2026, 3, 9, tzinfo=UTC)},
+        {
+            "lifecycle_status": "voided",
+            "lifecycle_changed_at": datetime(2026, 3, 9, tzinfo=UTC),
+            "lifecycle_change_reason": " ",
+        },
+        {"lifecycle_status": "superseded"},
+        {"event_type": "DIVIDEND"},
+        {"source": "import"},
+        {"same_day_order": -1},
+        {"effective_date": "2026-3-9"},
+    ],
+)
+def test_the_database_refuses_a_bad_activity(session: Session, values: dict[str, object]) -> None:
+    with pytest.raises(IntegrityError):
+        _activity(session, **values)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"event_type": "SELL"},
+        {"quantity": Decimal(0)},
+        {"net_proceeds": Decimal(10)},
+        {"unit_price": Decimal(-1)},
+        {"commission": Decimal("NaN")},
+        {"fx_rate_to_cad": Decimal("1.3")},
+        {"fx_rate_source": "market"},
+        {"fx_rate_to_cad": Decimal(0), "fx_rate_source": "market"},
+        {"fx_rate_to_cad": Decimal(1), "fx_rate_source": "guessed"},
+    ],
+)
+def test_the_database_refuses_a_bad_trade_detail(
+    session: Session, values: dict[str, object]
+) -> None:
+    activity = _activity(session)
+    session.add(
+        TradeDetail(
+            **{
+                "activity_id": activity.id,
+                "event_type": "BUY",
+                "quantity": Decimal(1),
+                "total_cost": Decimal(10),
+                **values,
+            }
+        )
+    )
+    with pytest.raises(IntegrityError):
+        session.flush()
 
 
 @pytest.mark.parametrize("name", ["", " TFSA", "x" * 101])

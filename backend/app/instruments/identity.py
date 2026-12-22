@@ -1,6 +1,8 @@
 import re
+from typing import Literal, get_args
 
-CURRENCIES = ("USD", "CAD")
+Currency = Literal["USD", "CAD"]
+CURRENCIES: tuple[Currency, ...] = get_args(Currency)
 _SYMBOL = re.compile(r"[A-Z0-9.-]{1,12}")
 
 

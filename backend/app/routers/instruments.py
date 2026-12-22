@@ -1,5 +1,3 @@
-from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated
@@ -15,7 +13,7 @@ from app.instruments import corporate_actions
 from app.instruments.identity import clean_symbol_id
 from app.instruments.registry import refresh_history, reload_instrument
 from app.models import CorporateAction, CorporateActionObservation, Instrument
-from app.routers.deps import ProviderDep, SessionDep, provider_errors
+from app.routers.deps import ProviderDep, SessionDep, provider_errors, refusals
 from app.routers.inputs import row_id
 from app.routers.schemas import PlainDecimal
 
@@ -81,18 +79,6 @@ def _instrument(session: Session, raw: str) -> str:
 
 def _day(moment: datetime) -> str:
     return moment.astimezone(UTC).date().isoformat()
-
-
-@contextmanager
-def _refusals() -> Iterator[None]:
-    try:
-        yield
-    except corporate_actions.NotFound as exc:
-        raise HTTPException(404, str(exc)) from exc
-    except corporate_actions.Refused as exc:
-        raise HTTPException(409, str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
 
 
 @router.post("/active", status_code=204)
@@ -166,7 +152,7 @@ def get_corporate_actions(
 def enter_split(symbol_id: str, body: SplitIn, session: SessionDep, provider: ProviderDep) -> None:
     """Also refreshes the price history, which fetches the full series after a split."""
     clean = _instrument(session, symbol_id)
-    with _refusals():
+    with refusals():
         terms = split_terms(body.ex_date, body.old_shares, body.new_shares)
         corporate_actions.enter_split(session, clean, terms, utc_today())
     refresh_history(session, provider, clean)
@@ -176,7 +162,7 @@ def enter_split(symbol_id: str, body: SplitIn, session: SessionDep, provider: Pr
 @router.delete("/corporate-actions/{split_id}", status_code=204)
 def remove_split(symbol_id: str, split_id: int, session: SessionDep) -> None:
     clean = _instrument(session, symbol_id)
-    with _refusals():
+    with refusals():
         corporate_actions.remove_split(session, clean, row_id(split_id, "Split"))
     session.commit()
 
@@ -186,7 +172,7 @@ def resolve_conflict(
     symbol_id: str, report_id: int, body: ResolutionIn, session: SessionDep
 ) -> None:
     clean = _instrument(session, symbol_id)
-    with _refusals():
+    with refusals():
         corporate_actions.resolve_conflict(
             session, clean, row_id(report_id, "Report"), body.resolution
         )

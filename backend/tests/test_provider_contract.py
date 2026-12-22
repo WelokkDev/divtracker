@@ -22,6 +22,7 @@ from app.adapters.market.base import (
     ProviderSplit,
 )
 from app.adapters.market.loader import load_provider
+from app.instruments.corporate_actions import SPLITS_START
 
 SYMBOL = re.compile(r"^[A-Z0-9.-]+$")  # the instruments table CHECK
 DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
@@ -32,7 +33,6 @@ WINDOW_END = "2024-03-28"
 A_WEEKEND = ("2024-03-30", "2024-03-31")
 DIVIDEND_START = "2023-01-01"
 DIVIDEND_END = "2024-12-31"
-SPLIT_START = "2010-01-01"
 
 
 @pytest.fixture(scope="module")
@@ -202,7 +202,7 @@ def today() -> str:
 
 @pytest.fixture(scope="module")
 def splits(with_splits: MarketProvider, listings: list[Listing], today: str) -> list[ProviderSplit]:
-    return with_splits.splits(listings[0].provider_symbol, SPLIT_START, today)
+    return with_splits.splits(listings[0].provider_symbol, SPLITS_START, today)
 
 
 def test_splits_are_in_the_window_oldest_first_one_per_date(
@@ -211,7 +211,7 @@ def test_splits_are_in_the_window_oldest_first_one_per_date(
     dates = [split.ex_date for split in splits]
     assert all(DATE.fullmatch(day) for day in dates)
     assert dates == sorted(set(dates))
-    assert all(SPLIT_START <= day <= today for day in dates)
+    assert all(SPLITS_START <= day <= today for day in dates)
 
 
 def test_split_shares_are_positive_unequal_decimals(splits: list[ProviderSplit]) -> None:
@@ -223,7 +223,7 @@ def test_split_shares_are_positive_unequal_decimals(splits: list[ProviderSplit])
 
 
 def test_an_unknown_ticker_has_no_splits(with_splits: MarketProvider, today: str) -> None:
-    assert with_splits.splits(UNKNOWN, SPLIT_START, today) == []
+    assert with_splits.splits(UNKNOWN, SPLITS_START, today) == []
 
 
 def test_closes_are_on_todays_share_basis(

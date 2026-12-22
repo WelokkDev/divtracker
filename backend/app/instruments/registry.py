@@ -23,8 +23,10 @@ logger = logging.getLogger(__name__)
 TopUp = Callable[[Session, MarketProvider, str, str, str], int]
 """Stores one instrument's series from `(session, provider, symbol_id, provider_symbol, today)`."""
 
+SPLITS = "splits"
+
 SERIES: tuple[tuple[str, TopUp], ...] = (
-    ("splits", record_splits),
+    (SPLITS, record_splits),
     ("price history", top_up_history),
     ("dividends", store_dividends),
     ("profile", store_profile),
@@ -44,12 +46,15 @@ class ListingTaken(Exception):
         self.symbol_id = symbol_id
 
 
-def ensure_instrument(session: Session, provider: MarketProvider, listing: Listing) -> str:
+def ensure_instrument(
+    session: Session, provider: MarketProvider, listing: Listing, need_splits: bool = False
+) -> str:
     """The only way an instrument is created. Returns its `symbol_id`.
 
     A new instrument gets its first quote and every series here, so every caller must be allowed
     to call the provider: a POST, a worker job, or the seed. If any of them fails, the instrument
-    is kept and the next refresh fills it in.
+    is kept and the next refresh fills it in. With `need_splits`, a failed split fetch raises
+    instead: a position computed before that refresh would miss its splits.
     """
     symbol_id = make_symbol_id(listing.symbol, listing.currency)
     owner = session.scalar(
@@ -75,7 +80,10 @@ def ensure_instrument(session: Session, provider: MarketProvider, listing: Listi
     _map(session, provider.key, symbol_id, listing.provider_symbol)
     if created:
         for what, run in _fetches(session, provider, symbol_id, listing.provider_symbol):
-            attempt(session, provider, symbol_id, what, run)
+            if need_splits and what == SPLITS:
+                run()
+            else:
+                attempt(session, provider, symbol_id, what, run)
     return symbol_id
 
 

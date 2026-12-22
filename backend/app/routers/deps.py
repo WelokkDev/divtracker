@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.adapters.market.base import MarketProvider
 from app.adapters.market.loader import get_provider
 from app.db import get_session
+from app.errors import NotFound, Refused
 from app.instruments.identity import split_symbol_id
 from app.instruments.registry import ListingTaken, ensure_instrument, find_listing
 
@@ -28,17 +29,37 @@ def provider_errors(provider: MarketProvider) -> Iterator[None]:
         raise HTTPException(502, f"{provider.name} could not be reached. Try again.") from exc
 
 
-def register_instrument(session: Session, provider: MarketProvider, symbol_id: str) -> None:
-    """Track `SYMBOL_CURRENCY` from the provider's listing, as a POST may."""
+def register_instrument(
+    session: Session, provider: MarketProvider, symbol_id: str, need_splits: bool = False
+) -> None:
+    """Track `SYMBOL_CURRENCY` from the provider's listing, as a POST may. With `need_splits`, a
+    failed split fetch is a 502 like a failed lookup."""
     symbol, currency = split_symbol_id(symbol_id)
     with provider_errors(provider):
         listing = find_listing(provider, symbol, currency)
     if listing is None:
         raise HTTPException(404, f"{symbol} in {currency} is not listed by {provider.name}")
     try:
-        ensure_instrument(session, provider, listing)
+        ensure_instrument(session, provider, listing, need_splits)
     except ListingTaken as exc:
         existing, _ = split_symbol_id(exc.symbol_id)
         raise HTTPException(
             409, f"{symbol} is already tracked as {existing}. Use {existing} instead."
         ) from exc
+    except Exception:
+        with provider_errors(provider):
+            raise
+
+
+@contextmanager
+def refusals() -> Iterator[None]:
+    """Report what is missing as a 404, a conflict with what is recorded as a 409, and invalid
+    input as a 422."""
+    try:
+        yield
+    except NotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except Refused as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc

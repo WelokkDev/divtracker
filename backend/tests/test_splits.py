@@ -14,9 +14,9 @@ from sqlalchemy.orm import Session
 from app.accounting.corporate_actions import Resolution, split_terms
 from app.adapters.market.base import Capability, MarketProvider, ProviderSplit
 from app.adapters.market.demo import LISTINGS, DemoProvider
+from app.errors import NotFound, Refused
 from app.instruments.corporate_actions import (
-    NotFound,
-    Refused,
+    SPLITS_START,
     enter_split,
     record_splits,
     remove_split,
@@ -104,6 +104,16 @@ def test_a_reported_split_establishes_a_fact(session: Session, demo: DemoProvide
     assert _reports(session) == [(DATE, 1, 4, "demo", "established")]
     fact = session.scalars(select(CorporateAction)).one()
     assert fact.established_by == _report_id(session, 4)
+
+
+def test_a_split_older_than_the_price_history_establishes_a_fact(
+    session: Session, demo: DemoProvider
+) -> None:
+    with patch.object(demo, "splits", return_value=[_split("1", "2", "2005-06-15")]) as splits:
+        record_splits(session, demo, "MAPL_USD", MAPL, TODAY)
+
+    splits.assert_called_once_with(MAPL, SPLITS_START, TODAY)
+    assert _facts(session) == [("2005-06-15", 1, 2, "automatic")]
 
 
 def test_a_reverse_split_is_stored_in_lowest_terms(session: Session, demo: DemoProvider) -> None:

@@ -10,9 +10,10 @@ from app.accounting.decimals import relative_change
 from app.accounting.distributions import Frequency, Pattern, frequency, pattern
 from app.clock import utc_today
 from app.instruments.history import history_window
-from app.instruments.identity import clean_symbol, clean_symbol_id
+from app.instruments.identity import clean_symbol_id
 from app.models import DividendHistory, Instrument, InstrumentProfile, PriceHistory
-from app.routers.deps import ProviderDep, SessionDep, provider_errors
+from app.routers.deps import ProviderDep, SessionDep, provider_errors, refusals
+from app.routers.inputs import clean_ticker
 from app.routers.schemas import InstrumentOut, PlainDecimal, instrument_select, instruments_out
 
 router = APIRouter(prefix="/market", tags=["market"])
@@ -97,9 +98,7 @@ def get_provider_descriptor(provider: ProviderDep) -> ProviderOut:
 
 @router.post("/lookup")
 def lookup(body: LookupIn, provider: ProviderDep) -> list[ListingOut]:
-    symbol = clean_symbol(body.symbol)
-    if symbol is None:
-        raise HTTPException(422, "A ticker is 1 to 12 letters, digits, dots, or hyphens.")
+    symbol = clean_ticker(body.symbol)
     with provider_errors(provider):
         listings = provider.lookup(symbol)
     return [
@@ -133,10 +132,8 @@ def get_history(
     from_: Annotated[str | None, Query(alias="from")] = None,
     to: str | None = None,
 ) -> list[BarOut]:
-    try:
+    with refusals():
         lower, upper = history_window(range_, from_, to, utc_today())
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
     clean = clean_symbol_id(symbol_id)
     if clean is None:
         return []
