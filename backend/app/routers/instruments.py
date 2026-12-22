@@ -15,7 +15,8 @@ from app.instruments import corporate_actions
 from app.instruments.identity import clean_symbol_id
 from app.instruments.registry import refresh_history, reload_instrument
 from app.models import CorporateAction, CorporateActionObservation, Instrument
-from app.routers.deps import MAX_ID, ProviderDep, SessionDep, provider_errors
+from app.routers.deps import ProviderDep, SessionDep, provider_errors
+from app.routers.inputs import row_id
 from app.routers.schemas import PlainDecimal
 
 router = APIRouter(prefix="/instruments/{symbol_id}", tags=["instruments"])
@@ -76,12 +77,6 @@ def _instrument(session: Session, raw: str) -> str:
     if symbol_id is None or session.get(Instrument, symbol_id) is None:
         raise HTTPException(404, "Instrument not found")
     return symbol_id
-
-
-def _row_id(value: int, what: str) -> int:
-    if not 0 < value <= MAX_ID:
-        raise HTTPException(404, f"{what} not found")
-    return value
 
 
 def _day(moment: datetime) -> str:
@@ -182,7 +177,7 @@ def enter_split(symbol_id: str, body: SplitIn, session: SessionDep, provider: Pr
 def remove_split(symbol_id: str, split_id: int, session: SessionDep) -> None:
     clean = _instrument(session, symbol_id)
     with _refusals():
-        corporate_actions.remove_split(session, clean, _row_id(split_id, "Split"))
+        corporate_actions.remove_split(session, clean, row_id(split_id, "Split"))
     session.commit()
 
 
@@ -193,6 +188,6 @@ def resolve_conflict(
     clean = _instrument(session, symbol_id)
     with _refusals():
         corporate_actions.resolve_conflict(
-            session, clean, _row_id(report_id, "Report"), body.resolution
+            session, clean, row_id(report_id, "Report"), body.resolution
         )
     session.commit()

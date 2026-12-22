@@ -127,7 +127,7 @@ def test_a_second_spelling_of_one_provider_ticker_is_refused(
         response = _post(client, watchlist_id, "CDAR-B_CAD")
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "CDAR-B is already tracked as CDAR.B. Add CDAR.B instead."
+    assert response.json()["detail"] == "CDAR-B is already tracked as CDAR.B. Use CDAR.B instead."
     assert session.scalars(select(Instrument.symbol_id)).all() == ["CDAR.B_CAD"]
 
 

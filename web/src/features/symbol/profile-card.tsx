@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { Profile } from "@/api/market";
+import { Card } from "@/components/ui/card";
 import { formatPercent } from "@/lib/format";
 
 function fields(profile: Profile): [string, ReactNode][] {
@@ -31,8 +32,7 @@ function fields(profile: Profile): [string, ReactNode][] {
 export function ProfileCard({ profile }: { profile: Profile | null }) {
   const rows = profile ? fields(profile) : [];
   return (
-    <section className="space-y-3 rounded-xl border bg-card p-4">
-      <h2 className="text-sm font-medium">Profile</h2>
+    <Card title="Profile">
       {rows.length === 0 && !profile?.description ? (
         <p className="text-sm text-muted-foreground">The provider has not described it yet.</p>
       ) : (
@@ -52,6 +52,6 @@ export function ProfileCard({ profile }: { profile: Profile | null }) {
           )}
         </>
       )}
-    </section>
+    </Card>
   );
 }

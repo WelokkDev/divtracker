@@ -16,6 +16,7 @@ from app.models import (
     DividendHistory,
     FxRate,
     Instrument,
+    Portfolio,
     PriceHistory,
     ProviderSymbol,
     Watchlist,
@@ -293,6 +294,13 @@ def test_the_models_match_the_migrations(session: Session) -> None:
     context = MigrationContext.configure(session.connection())
 
     assert compare_metadata(context, Base.metadata) == []
+
+
+@pytest.mark.parametrize("name", ["", " TFSA", "x" * 101])
+def test_names_are_trimmed_and_short(session: Session, name: str) -> None:
+    session.add(Portfolio(name=name))
+    with pytest.raises(IntegrityError):
+        session.flush()
 
 
 @pytest.mark.parametrize(

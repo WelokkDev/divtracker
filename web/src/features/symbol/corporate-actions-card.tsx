@@ -8,6 +8,7 @@ import {
 } from "@/api/corporate-actions";
 import type { Instrument } from "@/api/market";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorText } from "@/components/ui/error-text";
 import { CardError, CardSkeleton } from "@/features/symbol/card-states";
@@ -141,14 +142,7 @@ export function CorporateActionsCard({ instrument }: { instrument: Instrument })
   const data = actions.data;
 
   return (
-    <section className="space-y-3 rounded-xl border bg-card p-4">
-      <div>
-        <h2 className="text-sm font-medium">Splits</h2>
-        <p className="text-xs text-muted-foreground">
-          Each split on record and where it came from.
-        </p>
-      </div>
-
+    <Card title="Splits" description="Each split on record and where it came from.">
       {actions.isError ? (
         <CardError
           icon={SplitIcon}
@@ -180,6 +174,6 @@ export function CorporateActionsCard({ instrument }: { instrument: Instrument })
       )}
 
       <SplitForm symbolId={instrument.symbol_id} />
-    </section>
+    </Card>
   );
 }

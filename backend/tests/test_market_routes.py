@@ -85,6 +85,7 @@ def test_no_get_calls_the_provider(
             "/api/market/history/MAPL_CAD",
             "/api/market/dividends/MAPL_CAD",
             "/api/instruments/MAPL_CAD/corporate-actions",
+            "/api/portfolios",
             "/api/watchlists",
             f"/api/watchlists/{watchlist_id}/items",
         ):

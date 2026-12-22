@@ -2,6 +2,7 @@ import { HandCoins } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { type Instrument, type Payment, useDividends } from "@/api/market";
 import { Chart } from "@/components/chart";
+import { Card } from "@/components/ui/card";
 import { Change } from "@/components/ui/change";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Unavailable } from "@/components/ui/unavailable";
@@ -46,14 +47,10 @@ export function DividendCard({ instrument }: { instrument: Instrument }) {
   const latest = data?.payments[0];
 
   return (
-    <section className="space-y-3 rounded-xl border bg-card p-4">
-      <div>
-        <h2 className="text-sm font-medium">Dividends</h2>
-        <p className="text-xs text-muted-foreground">
-          Stored payments per share, by ex-date, adjusted for splits.
-        </p>
-      </div>
-
+    <Card
+      title="Dividends"
+      description="Stored payments per share, by ex-date, adjusted for splits."
+    >
       {dividends.isError ? (
         <CardError
           icon={HandCoins}
@@ -97,6 +94,6 @@ export function DividendCard({ instrument }: { instrument: Instrument }) {
           <DividendTable payments={data.payments} currency={instrument.currency} />
         </>
       )}
-    </section>
+    </Card>
   );
 }

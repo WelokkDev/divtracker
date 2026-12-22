@@ -1,26 +1,17 @@
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel
 from sqlalchemy import ColumnElement, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.adapters.market.base import MarketProvider
 from app.clock import utc_today
-from app.instruments.identity import clean_symbol_id, split_symbol_id
-from app.instruments.registry import ListingTaken, ensure_instrument, find_listing
+from app.instruments.identity import clean_symbol_id
 from app.models import Instrument, Watchlist, WatchlistItem
-from app.routers.deps import MAX_ID, ProviderDep, SessionDep, provider_errors
+from app.routers.deps import ProviderDep, SessionDep, register_instrument
+from app.routers.inputs import NameIn, clean_name, require
 from app.routers.schemas import InstrumentOut, instrument_select, instruments_out
 
 router = APIRouter(prefix="/watchlists", tags=["watchlists"])
-
-NAME_MAX = 100
-
-
-class NameIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    name: str
 
 
 class ItemIn(BaseModel):
@@ -33,25 +24,11 @@ class WatchlistOut(BaseModel):
     item_count: int
 
 
-def _clean_name(raw: str) -> str:
-    name = raw.strip()
-    if not 1 <= len(name) <= NAME_MAX or "\x00" in name:
-        raise HTTPException(422, f"A name is 1 to {NAME_MAX} characters.")
-    return name
-
-
 def _symbol_id(raw: str) -> str:
     symbol_id = clean_symbol_id(raw)
     if symbol_id is None:
         raise HTTPException(422, "Expected SYMBOL_CURRENCY, in USD or CAD.")
     return symbol_id
-
-
-def _require_watchlist(session: Session, watchlist_id: int) -> Watchlist:
-    watchlist = session.get(Watchlist, watchlist_id) if 0 < watchlist_id <= MAX_ID else None
-    if watchlist is None:
-        raise HTTPException(404, "Watchlist not found")
-    return watchlist
 
 
 def _summaries(session: Session, *where: ColumnElement[bool]) -> list[WatchlistOut]:
@@ -75,21 +52,6 @@ def _items(session: Session, *where: ColumnElement[bool]) -> list[InstrumentOut]
     return instruments_out(session, rows, utc_today())
 
 
-def _register(session: Session, provider: MarketProvider, symbol_id: str) -> None:
-    symbol, currency = split_symbol_id(symbol_id)
-    with provider_errors(provider):
-        listing = find_listing(provider, symbol, currency)
-    if listing is None:
-        raise HTTPException(404, f"{symbol} in {currency} is not listed by {provider.name}")
-    try:
-        ensure_instrument(session, provider, listing)
-    except ListingTaken as exc:
-        existing, _ = split_symbol_id(exc.symbol_id)
-        raise HTTPException(
-            409, f"{symbol} is already tracked as {existing}. Add {existing} instead."
-        ) from exc
-
-
 @router.get("")
 def list_watchlists(session: SessionDep) -> list[WatchlistOut]:
     return _summaries(session)
@@ -97,7 +59,7 @@ def list_watchlists(session: SessionDep) -> list[WatchlistOut]:
 
 @router.post("", status_code=201)
 def create_watchlist(body: NameIn, session: SessionDep) -> WatchlistOut:
-    watchlist = Watchlist(name=_clean_name(body.name))
+    watchlist = Watchlist(name=clean_name(body.name))
     session.add(watchlist)
     session.commit()
     return WatchlistOut(id=watchlist.id, name=watchlist.name, item_count=0)
@@ -105,21 +67,21 @@ def create_watchlist(body: NameIn, session: SessionDep) -> WatchlistOut:
 
 @router.put("/{watchlist_id}")
 def rename_watchlist(watchlist_id: int, body: NameIn, session: SessionDep) -> WatchlistOut:
-    name = _clean_name(body.name)
-    _require_watchlist(session, watchlist_id).name = name
+    name = clean_name(body.name)
+    require(session, Watchlist, watchlist_id, "Watchlist").name = name
     session.commit()
     return _summaries(session, Watchlist.id == watchlist_id)[0]
 
 
 @router.delete("/{watchlist_id}", status_code=204)
 def delete_watchlist(watchlist_id: int, session: SessionDep) -> None:
-    session.delete(_require_watchlist(session, watchlist_id))
+    session.delete(require(session, Watchlist, watchlist_id, "Watchlist"))
     session.commit()
 
 
 @router.get("/{watchlist_id}/items")
 def list_items(watchlist_id: int, session: SessionDep) -> list[InstrumentOut]:
-    _require_watchlist(session, watchlist_id)
+    require(session, Watchlist, watchlist_id, "Watchlist")
     return _items(session, WatchlistItem.watchlist_id == watchlist_id)
 
 
@@ -127,10 +89,10 @@ def list_items(watchlist_id: int, session: SessionDep) -> list[InstrumentOut]:
 def add_item(
     watchlist_id: int, body: ItemIn, session: SessionDep, provider: ProviderDep
 ) -> InstrumentOut:
-    _require_watchlist(session, watchlist_id)
+    require(session, Watchlist, watchlist_id, "Watchlist")
     symbol_id = _symbol_id(body.symbol_id)
     if session.get(Instrument, symbol_id) is None:
-        _register(session, provider, symbol_id)
+        register_instrument(session, provider, symbol_id)
     added = session.execute(
         insert(WatchlistItem)
         .values(watchlist_id=watchlist_id, symbol_id=symbol_id)
@@ -145,7 +107,7 @@ def add_item(
 
 @router.delete("/{watchlist_id}/items/{symbol_id}", status_code=204)
 def remove_item(watchlist_id: int, symbol_id: str, session: SessionDep) -> None:
-    _require_watchlist(session, watchlist_id)
+    require(session, Watchlist, watchlist_id, "Watchlist")
     removed = session.execute(
         delete(WatchlistItem)
         .where(

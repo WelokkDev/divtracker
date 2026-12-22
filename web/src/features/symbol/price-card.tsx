@@ -2,6 +2,7 @@ import { ChartCandlestick, ChartLine } from "lucide-react";
 import { useMemo, useState } from "react";
 import { type Bar, type HistoryPeriod, type Instrument, useHistory } from "@/api/market";
 import { Chart } from "@/components/chart";
+import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Segment, Segmented } from "@/components/ui/segmented";
 import { Value } from "@/components/ui/value";
@@ -55,12 +56,10 @@ export function PriceCard({ instrument }: { instrument: Instrument }) {
   const shown = (hovered === null ? undefined : bars[hovered]) ?? bars.at(-1);
 
   return (
-    <section className="space-y-3 rounded-xl border bg-card p-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h2 className="text-sm font-medium">Price history</h2>
-          <p className="text-xs text-muted-foreground">Stored daily closes.</p>
-        </div>
+    <Card
+      title="Price history"
+      description="Stored daily closes."
+      action={
         <Segmented label="Chart type">
           <Segment active={mode === "line"} onClick={() => setMode("line")}>
             <ChartLine aria-hidden="true" />
@@ -71,8 +70,8 @@ export function PriceCard({ instrument }: { instrument: Instrument }) {
             Candle
           </Segment>
         </Segmented>
-      </div>
-
+      }
+    >
       <RangeControls period={period} onChange={setPeriod} />
       {shown && <Readout bar={shown} mode={mode} hovered={hovered !== null} />}
 
@@ -110,6 +109,6 @@ export function PriceCard({ instrument }: { instrument: Instrument }) {
           )}
         </>
       )}
-    </section>
+    </Card>
   );
 }
