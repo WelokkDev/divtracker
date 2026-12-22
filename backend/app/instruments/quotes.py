@@ -1,19 +1,11 @@
 from collections.abc import Mapping
 from datetime import UTC, datetime
-from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
 from app.adapters.market.base import MarketProvider
 from app.db import upsert
 from app.models import Quote
-
-
-def relative_change(value: Decimal | None, base: Decimal | None) -> Decimal | None:
-    """The change from `base` to `value` as a fraction to four places. Unknown without both."""
-    if value is None or not base:
-        return None
-    return ((value - base) / base).quantize(Decimal("0.0001")) + 0
 
 
 def refresh_quotes(session: Session, provider: MarketProvider, targets: Mapping[str, str]) -> int:

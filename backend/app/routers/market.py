@@ -6,10 +6,11 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Row, select
 
+from app.accounting.decimals import relative_change
 from app.accounting.distributions import Frequency, Pattern, frequency, pattern
-from app.instruments.history import history_window, utc_today
+from app.clock import utc_today
+from app.instruments.history import history_window
 from app.instruments.identity import clean_symbol, clean_symbol_id
-from app.instruments.quotes import relative_change
 from app.models import DividendHistory, Instrument, InstrumentProfile, PriceHistory
 from app.routers.deps import ProviderDep, SessionDep, provider_errors
 from app.routers.schemas import InstrumentOut, PlainDecimal, instrument_select, instruments_out

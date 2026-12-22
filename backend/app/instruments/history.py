@@ -1,11 +1,11 @@
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
 from itertools import batched
 
 from sqlalchemy import delete, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.accounting.dates import plain_date
+from app.accounting.decimals import positive
 from app.adapters.market.base import Capability, MarketProvider
 from app.db import upsert
 from app.models import CorporateAction, CorporateActionObservation, PriceHistory
@@ -14,15 +14,6 @@ HISTORY_START = "2010-01-01"
 _BATCH_SIZE = 1000  # a statement is capped at 65,535 parameters
 _TRAILING_DAYS = {"1M": 30, "3M": 90, "6M": 180, "1Y": 365}
 _AFTER_SPLIT_DAYS = 7
-
-
-def utc_today() -> str:
-    return datetime.now(UTC).date().isoformat()
-
-
-def positive(value: Decimal | None) -> Decimal | None:
-    """`value` if it can be a price or an amount. A NaN, zero, or negative value means unknown."""
-    return value if value is not None and value.is_finite() and value > 0 else None
 
 
 def top_up_history(

@@ -6,9 +6,9 @@ from pydantic import BaseModel, PlainSerializer
 from sqlalchemy import Row, Select, select
 from sqlalchemy.orm import Session
 
+from app.accounting.decimals import relative_change
 from app.accounting.distributions import ttm_paid, ttm_yield
 from app.instruments.dividends import trailing_dividends
-from app.instruments.quotes import relative_change
 from app.models import Instrument, Quote
 
 # Plain notation: `str(Decimal)` can give `1E-7`, which the frontend's decimal schema refuses.

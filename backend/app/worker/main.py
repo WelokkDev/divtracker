@@ -10,9 +10,10 @@ from sqlalchemy import Connection
 
 from app.adapters.market.base import MarketProvider
 from app.adapters.market.loader import load_provider
+from app.clock import utc_today
 from app.config import get_settings
 from app.db import ALEMBIC_INI, SessionLocal, engine
-from app.instruments.history import utc_today
+from app.instruments.fx import store_fx
 from app.instruments.quotes import refresh_quotes
 from app.instruments.registry import SERIES, provider_symbols, refresh_each
 
@@ -46,6 +47,12 @@ def refresh_all_series(provider: MarketProvider) -> None:
             logger.info("stored %d rows of %s from %s", stored, what, provider.name)
 
 
+def refresh_fx(provider: MarketProvider) -> None:
+    with SessionLocal.begin() as session:
+        stored = store_fx(session, provider, utc_today())
+    logger.info("stored %d FX rates from %s", stored, provider.name)
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     with engine.connect() as connection:
@@ -58,6 +65,7 @@ def main() -> None:
     for job, minutes in (
         (refresh_all_quotes, settings.quote_refresh_minutes),
         (refresh_all_series, settings.history_refresh_minutes),
+        (refresh_fx, settings.history_refresh_minutes),
     ):
         scheduler.add_job(
             job,

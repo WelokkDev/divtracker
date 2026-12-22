@@ -7,7 +7,8 @@ from enum import StrEnum
 from itertools import pairwise
 from statistics import median
 
-FOUR_PLACES = Decimal("0.0001")
+from app.accounting.decimals import FOUR_PLACES, fraction
+
 FREQUENCY_SAMPLE = 13
 PATTERN_SAMPLE = 3
 
@@ -77,6 +78,4 @@ def ttm_paid(dividends: Sequence[tuple[Decimal, str]], currency: str) -> Decimal
 
 def ttm_yield(paid: Decimal | None, price: Decimal | None) -> Decimal | None:
     """`ttm_paid` over `price`, as a fraction to four places. Unknown without both."""
-    if paid is None or not price:
-        return None
-    return (paid / price).quantize(FOUR_PLACES)
+    return fraction(paid, price)

@@ -8,10 +8,11 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.adapters.market.base import Listing, MarketProvider
+from app.clock import utc_today
 from app.db import upsert
 from app.instruments.corporate_actions import record_splits
 from app.instruments.dividends import store_dividends
-from app.instruments.history import top_up_history, utc_today
+from app.instruments.history import top_up_history
 from app.instruments.identity import make_symbol_id
 from app.instruments.profiles import store_profile
 from app.instruments.quotes import refresh_quotes
@@ -74,7 +75,7 @@ def ensure_instrument(session: Session, provider: MarketProvider, listing: Listi
     _map(session, provider.key, symbol_id, listing.provider_symbol)
     if created:
         for what, run in _fetches(session, provider, symbol_id, listing.provider_symbol):
-            _attempt(session, provider, symbol_id, what, run)
+            attempt(session, provider, symbol_id, what, run)
     return symbol_id
 
 
@@ -96,7 +97,7 @@ def refresh_each(
         if not session.scalar(select(Instrument.active).where(Instrument.symbol_id == symbol_id)):
             continue
         run = partial(top_up, session, provider, symbol_id, provider_symbol, today)
-        stored += _attempt(session, provider, symbol_id, what, run)
+        stored += attempt(session, provider, symbol_id, what, run)
         session.commit()
     return stored
 
@@ -106,7 +107,7 @@ def refresh_history(session: Session, provider: MarketProvider, symbol_id: str) 
     provider_symbol = _active_provider_symbol(session, provider, symbol_id)
     if provider_symbol is not None:
         run = partial(top_up_history, session, provider, symbol_id, provider_symbol, utc_today())
-        _attempt(session, provider, symbol_id, "price history", run)
+        attempt(session, provider, symbol_id, "price history", run)
 
 
 def reload_instrument(session: Session, provider: MarketProvider, symbol_id: str) -> None:
@@ -149,7 +150,7 @@ def _active_provider_symbol(
     )
 
 
-def _attempt(
+def attempt(
     session: Session, provider: MarketProvider, symbol_id: str, what: str, run: Callable[[], int]
 ) -> int:
     """`run()` in a savepoint. A failure is logged and loses only what `run` wrote."""

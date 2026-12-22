@@ -77,6 +77,7 @@ def test_no_get_calls_the_provider(
         patch.object(demo, "dividends", side_effect=AssertionError),
         patch.object(demo, "splits", side_effect=AssertionError),
         patch.object(demo, "profile", side_effect=AssertionError),
+        patch.object(demo, "fx_rates", side_effect=AssertionError),
     ):
         for path in (
             "/api/market/provider",

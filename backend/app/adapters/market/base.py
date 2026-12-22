@@ -18,6 +18,7 @@ class Capability(StrEnum):
     DIVIDENDS = "dividends"
     SPLITS = "splits"
     PROFILE = "profile"
+    FX = "fx"
 
 
 @dataclass(frozen=True)
@@ -73,6 +74,14 @@ class ProviderSplit:
     """`YYYY-MM-DD`, the first day the shares trade on the new basis."""
     old_shares: Decimal
     new_shares: Decimal
+
+
+@dataclass(frozen=True)
+class ProviderFxRate:
+    date: str
+    """`YYYY-MM-DD`."""
+    close: Decimal
+    """How many of the quote currency one unit of the base currency bought at the day's close."""
 
 
 @dataclass(frozen=True)
@@ -149,4 +158,13 @@ class MarketProvider(ABC):
     def profile(self, provider_symbol: str) -> ProviderProfile | None:
         """What the instrument is, or `None` for an unknown symbol. Required unless `lacks`
         declares `Capability.PROFILE`."""
+        raise NotImplementedError
+
+    def fx_rates(self, base: str, quote: str, start: str, end: str) -> list[ProviderFxRate]:
+        """Daily closes of `base` in `quote` from `start` to `end` inclusive, oldest first, at
+        most one per date. `USD`, `CAD` gives how many CAD one USD bought.
+
+        Dates are `YYYY-MM-DD`. A pair the provider does not know gives `[]`. Required unless
+        `lacks` declares `Capability.FX`.
+        """
         raise NotImplementedError

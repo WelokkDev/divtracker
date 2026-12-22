@@ -5,7 +5,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.adapters.market.base import MarketProvider
-from app.instruments.history import utc_today
+from app.clock import utc_today
 from app.instruments.identity import clean_symbol_id, split_symbol_id
 from app.instruments.registry import ListingTaken, ensure_instrument, find_listing
 from app.models import Instrument, Watchlist, WatchlistItem

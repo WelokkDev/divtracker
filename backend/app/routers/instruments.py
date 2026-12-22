@@ -10,8 +10,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.accounting.corporate_actions import Disposition, Establishment, Resolution, split_terms
+from app.clock import utc_today
 from app.instruments import corporate_actions
-from app.instruments.history import utc_today
 from app.instruments.identity import clean_symbol_id
 from app.instruments.registry import refresh_history, reload_instrument
 from app.models import CorporateAction, CorporateActionObservation, Instrument

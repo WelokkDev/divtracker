@@ -14,6 +14,7 @@ from app.models import (
     CorporateAction,
     CorporateActionObservation,
     DividendHistory,
+    FxRate,
     Instrument,
     PriceHistory,
     ProviderSymbol,
@@ -292,3 +293,19 @@ def test_the_models_match_the_migrations(session: Session) -> None:
     context = MigrationContext.configure(session.connection())
 
     assert compare_metadata(context, Base.metadata) == []
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"pair": "USDCAD"},
+        {"date": "2026-3-9"},
+        {"close": Decimal(0)},
+        {"close": Decimal("Infinity")},
+    ],
+)
+def test_the_database_refuses_a_bad_fx_rate(session: Session, values: dict[str, object]) -> None:
+    rate = {"pair": "USD_CAD", "date": "2026-03-09", "close": Decimal("1.35"), "provider": "demo"}
+    session.add(FxRate(**{**rate, **values}))
+    with pytest.raises(IntegrityError):
+        session.flush()

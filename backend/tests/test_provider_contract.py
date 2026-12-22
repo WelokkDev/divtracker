@@ -265,3 +265,29 @@ def test_profiles_are_well_formed(with_profile: MarketProvider, listings: list[L
 
 def test_an_unknown_ticker_has_no_profile(with_profile: MarketProvider) -> None:
     assert with_profile.profile(UNKNOWN) is None
+
+
+@pytest.fixture(scope="module")
+def with_fx(provider: MarketProvider) -> MarketProvider:
+    if Capability.FX in provider.lacks:
+        pytest.skip("this provider declares it has no FX rates")
+    return provider
+
+
+def test_usd_cad_closes_are_in_the_window_oldest_first_one_per_date(
+    with_fx: MarketProvider,
+) -> None:
+    rates = with_fx.fx_rates("USD", "CAD", WINDOW_START, WINDOW_END)
+
+    assert rates
+    dates = [rate.date for rate in rates]
+    assert all(DATE.fullmatch(day) for day in dates)
+    assert dates == sorted(set(dates))
+    assert dates[0] >= WINDOW_START and dates[-1] <= WINDOW_END
+    for rate in rates:
+        assert isinstance(rate.close, Decimal)
+        assert Decimal("0.5") < rate.close < Decimal(3)
+
+
+def test_an_unknown_pair_has_no_fx_rates(with_fx: MarketProvider) -> None:
+    assert with_fx.fx_rates("ZZZ", "QQQ", WINDOW_START, WINDOW_END) == []

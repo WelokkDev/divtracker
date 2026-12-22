@@ -12,6 +12,7 @@ from app.adapters.market.base import (
     MarketProvider,
     ProviderBar,
     ProviderDividend,
+    ProviderFxRate,
     ProviderProfile,
     ProviderQuote,
     ProviderSplit,
@@ -160,6 +161,19 @@ def _dividend(symbol_id: str, currency: str, per_year: int, ex_date: date) -> Pr
     )
 
 
+def _usd_cad(day: date) -> Decimal:
+    n = day.toordinal()
+    drift = 0.05 * math.sin(n / 400) + 0.02 * math.sin(n / 60)
+    noise = (float(_fraction(f"USD_CAD {day}")) - 0.5) * 0.004
+    return Decimal(1.35 + drift + noise).quantize(FOUR_PLACES)
+
+
+def _weekdays(start: str, end: str) -> list[date]:
+    first, last = date.fromisoformat(start), date.fromisoformat(end)
+    days = (first + timedelta(days=n) for n in range((last - first).days + 1))
+    return [day for day in days if day.weekday() < 5]
+
+
 def _quote(listing: Listing, today: date) -> ProviderQuote:
     symbol_id = make_symbol_id(listing.symbol, listing.currency)
     last = _last_weekday(today)
@@ -185,9 +199,7 @@ class DemoProvider(MarketProvider):
         if listing is None:
             return []
         symbol_id = make_symbol_id(listing.symbol, listing.currency)
-        first, last = date.fromisoformat(start), date.fromisoformat(end)
-        days = (first + timedelta(days=n) for n in range((last - first).days + 1))
-        return [_bar(symbol_id, day) for day in days if day.weekday() < 5]
+        return [_bar(symbol_id, day) for day in _weekdays(start, end)]
 
     def dividends(self, provider_symbol: str, start: str, end: str) -> list[ProviderDividend]:
         listing = LISTINGS.get(provider_symbol)
@@ -216,3 +228,8 @@ class DemoProvider(MarketProvider):
         if listing is None:
             return None
         return replace(PROFILES[listing.symbol], exchange=EXCHANGES[listing.currency])
+
+    def fx_rates(self, base: str, quote: str, start: str, end: str) -> list[ProviderFxRate]:
+        if (base, quote) != ("USD", "CAD"):
+            return []
+        return [ProviderFxRate(day.isoformat(), _usd_cad(day)) for day in _weekdays(start, end)]

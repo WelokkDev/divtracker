@@ -6,10 +6,11 @@ from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.orm import Session
 
 from app.accounting.dates import plain_date
+from app.accounting.decimals import positive
 from app.accounting.distributions import ttm_window
 from app.adapters.market.base import Capability, MarketProvider
 from app.db import upsert
-from app.instruments.history import HISTORY_START, positive
+from app.instruments.history import HISTORY_START
 from app.models import DividendHistory
 
 

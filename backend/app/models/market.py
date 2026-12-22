@@ -79,3 +79,19 @@ class InstrumentProfile(Base):
     website: Mapped[str | None]
     description: Mapped[str | None]
     provider: Mapped[str]
+
+
+class FxRate(Base):
+    """One daily close of a currency pair: how many CAD one USD bought on `date` for `USD_CAD`."""
+
+    __tablename__ = "fx_rates"
+    __table_args__ = (
+        CheckConstraint("pair ~ '^[A-Z]{3}_[A-Z]{3}$'"),
+        CheckConstraint(plain_date("date")),
+        CheckConstraint("close > 0 AND close < 'Infinity'"),
+    )
+
+    pair: Mapped[str] = mapped_column(primary_key=True)
+    date: Mapped[str] = mapped_column(primary_key=True)
+    close: Mapped[Decimal]
+    provider: Mapped[str]
