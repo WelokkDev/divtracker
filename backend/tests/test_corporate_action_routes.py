@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.adapters.market.base import ProviderSplit
+from app.adapters.market.base import Capability, ProviderSplit
 from app.adapters.market.demo import LISTINGS, DemoProvider
 from app.instruments.corporate_actions import record_splits
 from app.instruments.registry import ensure_instrument
@@ -49,6 +49,13 @@ def _enter(client: TestClient, **body: str) -> int:
 
 def _split_ids(session: Session) -> dict[str, int]:
     return dict(session.execute(select(CorporateAction.ex_date, CorporateAction.id)).all())
+
+
+@pytest.mark.usefixtures("mapl")
+def test_a_provider_without_split_data_is_declared(client: TestClient, demo: DemoProvider) -> None:
+    assert _actions(client)["provider_reports_splits"]
+    with patch.object(demo, "lacks", frozenset({Capability.SPLITS})):
+        assert not _actions(client)["provider_reports_splits"]
 
 
 @pytest.mark.usefixtures("mapl")
@@ -97,7 +104,7 @@ def test_an_instrument_with_no_splits_has_none(
 
     response = client.get("/api/instruments/BRCH_CAD/corporate-actions")
 
-    assert response.json() == {"splits": [], "conflicts": []}
+    assert response.json() == {"splits": [], "conflicts": [], "provider_reports_splits": True}
 
 
 @pytest.mark.parametrize("symbol_id", ["ZZZZ_USD", "MAPL", "MAPL_EUR"])

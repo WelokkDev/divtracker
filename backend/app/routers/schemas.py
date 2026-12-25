@@ -1,20 +1,61 @@
-from collections.abc import Sequence
+import re
+from collections.abc import Iterable, Sequence
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated
 
-from pydantic import BaseModel, PlainSerializer
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, PlainSerializer
+from pydantic_core import PydanticCustomError
 from sqlalchemy import Row, Select, case, select
 from sqlalchemy.orm import Session
 
 from app.accounting.decimals import relative_change
 from app.accounting.distributions import ttm_paid, ttm_yield
+from app.activity.writer import void
 from app.instruments.dividends import trailing_dividends
 from app.models import Instrument, Quote
+from app.routers.inputs import MAX_ID
 
 # Plain notation: `str(Decimal)` can give `1E-7`, which the frontend's decimal schema refuses.
 PlainDecimal = Annotated[
     Decimal, PlainSerializer(lambda value: format(value, "f"), return_type=str)
 ]
+
+_DECIMAL_TEXT = re.compile(r"-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)")
+
+
+def _decimal_text(value: object) -> object:
+    if not isinstance(value, str) or not _DECIMAL_TEXT.fullmatch(value.strip()):
+        raise PydanticCustomError(
+            "decimal_text", 'Send a number as a string of digits, such as "12.50".'
+        )
+    return value.strip()
+
+
+DecimalIn = Annotated[Decimal, BeforeValidator(_decimal_text)]
+"""A request amount. A JSON number is refused: it would pass through a float and lose digits."""
+PositiveIn = Annotated[DecimalIn, Field(gt=0)]
+MagnitudeIn = Annotated[DecimalIn, Field(ge=0)]
+
+
+class DeleteIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ids: list[int] = []
+    all: bool = False
+
+
+class DeletedOut(BaseModel):
+    deleted: int
+
+
+def delete_activities(session: Session, body: DeleteIn, event_types: Iterable[str]) -> DeletedOut:
+    """Voids the activities: they are kept and count for nothing. Ids that are unknown, of
+    another type, or already voided are skipped."""
+    ids = None if body.all else [id_ for id_ in body.ids if 0 < id_ <= MAX_ID]
+    deleted = void(session, ids, event_types, datetime.now(UTC))
+    session.commit()
+    return DeletedOut(deleted=deleted)
 
 
 _InstrumentColumns = tuple[str, str, str, str | None, bool, Decimal | None, Decimal | None]

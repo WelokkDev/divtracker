@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.accounting.positions import Side
-from app.activity.trades import void_trades
+from app.activity.writer import void
 from app.adapters.market.demo import LISTINGS, DemoProvider
 from app.instruments.registry import ensure_instrument
 from app.models import Activity, Instrument, PriceHistory, Quote, TradeDetail
@@ -139,11 +139,11 @@ def test_a_failed_delete_voids_nothing(session: Session, client: TestClient, acc
     session.commit()
 
     def void_then_fail(*args: Any, **kwargs: Any) -> int:
-        void_trades(*args, **kwargs)
+        void(*args, **kwargs)
         raise RuntimeError("boom")
 
     with (
-        patch("app.routers.trades.void_trades", side_effect=void_then_fail),
+        patch("app.routers.schemas.void", side_effect=void_then_fail),
         pytest.raises(RuntimeError),
     ):
         client.request("DELETE", URL, json={"all": True})

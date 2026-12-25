@@ -13,9 +13,11 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.accounting.income import CASH_TYPES, NEUTRAL_TYPES, IncomeType
 from app.accounting.positions import Side
 from app.db import Base
-from app.models.checks import one_of, plain_date
+from app.instruments.identity import CURRENCIES
+from app.models.checks import magnitude, one_of, plain_date, positive, together
 
 
 class Lifecycle(StrEnum):
@@ -28,7 +30,7 @@ class Source(StrEnum):
 
 
 class FxSource(StrEnum):
-    """Where a trade's FX rate came from: entered with the trade, or the market close."""
+    """Where an FX rate came from: entered with the activity, or the market close."""
 
     REPORTED = "reported"
     MARKET = "market"
@@ -36,14 +38,16 @@ class FxSource(StrEnum):
 
 class Activity(Base):
     """A voided activity is kept and counts for nothing. `same_day_order` orders the activities
-    of one instrument on one date and is never reused."""
+    of one instrument on one date and is never reused. Only interest and other income may name
+    no instrument."""
 
     __tablename__ = "activities"
     __table_args__ = (
         UniqueConstraint("id", "event_type"),
         CheckConstraint(plain_date("effective_date")),
         CheckConstraint("same_day_order >= 0"),
-        CheckConstraint(one_of("event_type", Side)),
+        CheckConstraint(one_of("event_type", Side, IncomeType)),
+        CheckConstraint(f"symbol_id IS NOT NULL OR {one_of('event_type', sorted(NEUTRAL_TYPES))}"),
         CheckConstraint(one_of("lifecycle_status", Lifecycle)),
         CheckConstraint(one_of("source", Source)),
         CheckConstraint(
@@ -68,7 +72,7 @@ class Activity(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
-    symbol_id: Mapped[str] = mapped_column(ForeignKey("instruments.symbol_id"), index=True)
+    symbol_id: Mapped[str | None] = mapped_column(ForeignKey("instruments.symbol_id"), index=True)
     event_type: Mapped[str]
     effective_date: Mapped[str]
     same_day_order: Mapped[int]
@@ -79,24 +83,34 @@ class Activity(Base):
     lifecycle_change_reason: Mapped[str | None]
 
 
+def _detail_of(*types: type[StrEnum]) -> tuple[ForeignKeyConstraint, CheckConstraint]:
+    return (
+        ForeignKeyConstraint(
+            ["activity_id", "event_type"], ["activities.id", "activities.event_type"]
+        ),
+        CheckConstraint(one_of("event_type", *types)),
+    )
+
+
+def _currency(column: str) -> str:
+    return one_of(column, CURRENCIES)
+
+
 class TradeDetail(Base):
     """Amounts are in the instrument's currency."""
 
     __tablename__ = "trade_details"
     __table_args__ = (
-        ForeignKeyConstraint(
-            ["activity_id", "event_type"], ["activities.id", "activities.event_type"]
-        ),
-        CheckConstraint(one_of("event_type", Side)),
-        CheckConstraint("quantity > 0 AND quantity < 'Infinity'"),
-        CheckConstraint("unit_price >= 0 AND unit_price < 'Infinity'"),
-        CheckConstraint("commission >= 0 AND commission < 'Infinity'"),
-        CheckConstraint("total_cost >= 0 AND total_cost < 'Infinity'"),
+        *_detail_of(Side),
+        CheckConstraint(positive("quantity")),
+        CheckConstraint(magnitude("unit_price")),
+        CheckConstraint(magnitude("commission")),
+        CheckConstraint(magnitude("total_cost")),
         CheckConstraint("net_proceeds > '-Infinity' AND net_proceeds < 'Infinity'"),
         CheckConstraint("event_type = 'BUY' OR total_cost IS NULL"),
         CheckConstraint("event_type = 'SELL' OR net_proceeds IS NULL"),
-        CheckConstraint("fx_rate_to_cad > 0 AND fx_rate_to_cad < 'Infinity'"),
-        CheckConstraint("(fx_rate_to_cad IS NULL) = (fx_rate_source IS NULL)"),
+        CheckConstraint(positive("fx_rate_to_cad")),
+        CheckConstraint(together("fx_rate_to_cad", "fx_rate_source")),
         CheckConstraint(one_of("fx_rate_source", FxSource)),
     )
 
@@ -109,5 +123,86 @@ class TradeDetail(Base):
     """What a BUY cost, commission included."""
     net_proceeds: Mapped[Decimal | None]
     """What a SELL brought in after commission. Negative when the commission exceeds the sale."""
+    fx_rate_to_cad: Mapped[Decimal | None]
+    fx_rate_source: Mapped[str | None]
+
+
+INCOME_AMOUNTS = (
+    "gross_amount",
+    "net_amount",
+    "amount",
+    "withholding_tax_amount",
+    "per_share_rate",
+    "reported_value_amount",
+    "cash_in_lieu_amount",
+)
+INCOME_CURRENCIES = (
+    "currency",
+    "withholding_tax_currency",
+    "reported_value_currency",
+    "cash_in_lieu_currency",
+)
+INCOME_SHAPES = (
+    f"NOT {one_of('event_type', sorted(CASH_TYPES))} OR ("
+    "currency IS NOT NULL AND (gross_amount IS NOT NULL OR net_amount IS NOT NULL)"
+    " AND amount IS NULL AND quantity IS NULL AND reported_value_amount IS NULL"
+    " AND cash_in_lieu_amount IS NULL)",
+    "event_type <> 'RETURN_OF_CAPITAL' OR ("
+    "currency IS NOT NULL AND amount IS NOT NULL"
+    " AND gross_amount IS NULL AND net_amount IS NULL AND withholding_tax_amount IS NULL"
+    " AND quantity IS NULL AND reported_value_amount IS NULL AND cash_in_lieu_amount IS NULL)",
+    "event_type <> 'STOCK_DIVIDEND' OR ("
+    "quantity IS NOT NULL AND currency IS NULL"
+    " AND gross_amount IS NULL AND net_amount IS NULL AND amount IS NULL"
+    " AND withholding_tax_amount IS NULL AND per_share_rate IS NULL"
+    " AND ex_date IS NULL AND pay_date IS NULL)",
+    f"NOT {one_of('event_type', sorted(NEUTRAL_TYPES))} OR ("
+    "currency IS NOT NULL AND amount IS NOT NULL"
+    " AND gross_amount IS NULL AND net_amount IS NULL AND per_share_rate IS NULL"
+    " AND ex_date IS NULL AND pay_date IS NULL AND quantity IS NULL"
+    " AND reported_value_amount IS NULL AND cash_in_lieu_amount IS NULL)",
+)
+"""What each family must and must not carry. The security is checked on the activity."""
+
+
+class IncomeDetail(Base):
+    """Each amount is in the currency stated beside it; `currency` is the payment's."""
+
+    __tablename__ = "income_details"
+    __table_args__ = (
+        *_detail_of(IncomeType),
+        *(CheckConstraint(magnitude(column)) for column in INCOME_AMOUNTS),
+        CheckConstraint(positive("quantity")),
+        CheckConstraint(positive("fx_rate_to_cad")),
+        *(CheckConstraint(_currency(column)) for column in INCOME_CURRENCIES),
+        CheckConstraint(together("withholding_tax_amount", "withholding_tax_currency")),
+        CheckConstraint(together("reported_value_amount", "reported_value_currency")),
+        CheckConstraint(together("cash_in_lieu_amount", "cash_in_lieu_currency")),
+        CheckConstraint(plain_date("ex_date")),
+        CheckConstraint(plain_date("pay_date")),
+        CheckConstraint(together("fx_rate_to_cad", "fx_rate_source")),
+        CheckConstraint("fx_rate_to_cad IS NULL OR currency IS NOT NULL"),
+        CheckConstraint(one_of("fx_rate_source", FxSource)),
+        *(CheckConstraint(shape) for shape in INCOME_SHAPES),
+    )
+
+    activity_id: Mapped[int] = mapped_column(primary_key=True)
+    event_type: Mapped[str]
+    currency: Mapped[str | None]
+    gross_amount: Mapped[Decimal | None]
+    net_amount: Mapped[Decimal | None]
+    amount: Mapped[Decimal | None]
+    """A return of capital, interest, or other income."""
+    withholding_tax_amount: Mapped[Decimal | None]
+    withholding_tax_currency: Mapped[str | None]
+    per_share_rate: Mapped[Decimal | None]
+    ex_date: Mapped[str | None]
+    pay_date: Mapped[str | None]
+    quantity: Mapped[Decimal | None]
+    """Shares received as a stock dividend."""
+    reported_value_amount: Mapped[Decimal | None]
+    reported_value_currency: Mapped[str | None]
+    cash_in_lieu_amount: Mapped[Decimal | None]
+    cash_in_lieu_currency: Mapped[str | None]
     fx_rate_to_cad: Mapped[Decimal | None]
     fx_rate_source: Mapped[str | None]

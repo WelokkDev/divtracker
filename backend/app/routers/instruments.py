@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.accounting.corporate_actions import Disposition, Establishment, Resolution, split_terms
+from app.adapters.market.base import Capability
 from app.clock import utc_today
 from app.instruments import corporate_actions
 from app.instruments.identity import clean_symbol_id
@@ -68,6 +69,8 @@ class CorporateActionsOut(BaseModel):
     """Newest first."""
     conflicts: list[ConflictOut]
     """Reports that disagree with the fact on their date, or with each other. Newest first."""
+    provider_reports_splits: bool
+    """When false, a split counts only once it is entered by hand."""
 
 
 def _instrument(session: Session, raw: str) -> str:
@@ -145,6 +148,7 @@ def get_corporate_actions(
             )
             for report in conflicts
         ],
+        provider_reports_splits=Capability.SPLITS not in provider.lacks,
     )
 
 

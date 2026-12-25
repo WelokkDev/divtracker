@@ -3,25 +3,30 @@ from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import ColumnElement, Row, Select, func, select
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import Row, Select, func, select
 
-from app.accounting.dates import plain_date
-from app.accounting.positions import Side
-from app.activity.positions import positions
-from app.activity.trades import TradeEntry, record_trade, void_trades
+from app.accounting.positions import Side, Unknown
+from app.activity.positions import pair_of, positions
+from app.activity.trades import TradeEntry, record_trade
 from app.clock import utc_today
 from app.instruments.fx import rate_on
 from app.instruments.identity import Currency, clean_symbol_id, make_symbol_id
 from app.models import Account, Activity, Instrument, Portfolio, TradeDetail
 from app.models.activity import FxSource, Lifecycle
-from app.routers.deps import ProviderDep, SessionDep, refusals, register_instrument
-from app.routers.inputs import MAX_ID, clean_ticker, parse_ids, require
-from app.routers.schemas import PlainDecimal
+from app.routers.deps import ProviderDep, SessionDep, refusals, track
+from app.routers.inputs import activity_filters, clean_ticker, entry_date, require
+from app.routers.schemas import (
+    DeletedOut,
+    DeleteIn,
+    MagnitudeIn,
+    PlainDecimal,
+    PositiveIn,
+    delete_activities,
+)
 
 router = APIRouter(prefix="/trades", tags=["trades"])
 
-Positive = Annotated[Decimal, Field(gt=0)]
 SORT_KEYS_MAX = 3
 
 
@@ -33,10 +38,10 @@ class TradeIn(BaseModel):
     currency: Currency
     side: Side
     trade_date: str
-    quantity: Positive
-    price: Positive
-    commission: Annotated[Decimal, Field(ge=0)] = Decimal(0)
-    fx_rate_to_cad: Positive | None = None
+    quantity: PositiveIn
+    price: PositiveIn
+    commission: MagnitudeIn = Decimal(0)
+    fx_rate_to_cad: PositiveIn | None = None
     """Left out, it is 1 for CAD and the USD/CAD close on the trade date for USD."""
 
 
@@ -67,6 +72,8 @@ class TradeOut(BaseModel):
 class PostedTradeOut(TradeOut):
     position_quantity: PlainDecimal | None
     """The account's position after the trade. `None` when it cannot be established."""
+    unknown: Unknown | None
+    """Why the position's quantity, or else its basis, is unknown."""
 
 
 class TradesOut(BaseModel):
@@ -80,17 +87,6 @@ class SymbolOut(BaseModel):
     symbol_id: str
     symbol: str
     currency: str
-
-
-class DeleteIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    ids: list[int] = []
-    all: bool = False
-
-
-class DeletedOut(BaseModel):
-    deleted: int
 
 
 SORT_COLUMNS: dict[str, Any] = {
@@ -175,14 +171,7 @@ def list_trades(
 ) -> TradesOut:
     """Active trades, newest first unless sorted. Filters are inclusive; `accounts` and
     `symbols` are comma separated."""
-    where: list[ColumnElement[bool]] = []
-    with refusals():
-        if from_ is not None:
-            where.append(Activity.effective_date >= plain_date(from_, "from"))
-        if to is not None:
-            where.append(Activity.effective_date <= plain_date(to, "to"))
-    if accounts is not None:
-        where.append(Activity.account_id.in_(parse_ids(accounts, "accounts")))
+    where = activity_filters(from_, to, accounts)
     if symbols is not None:
         cleaned = [clean_symbol_id(raw) for raw in symbols.split(",")]
         if None in cleaned:
@@ -195,13 +184,10 @@ def list_trades(
     rows = session.execute(
         _trades().where(*where).order_by(*order).offset((page - 1) * page_size).limit(page_size)
     ).all()
-    held = positions(
-        session, utc_today(), pairs={(row[0].account_id, row[0].symbol_id) for row in rows}
-    )
+    held = positions(session, utc_today(), pairs={pair_of(row[0]) for row in rows})
 
     def realized(activity: Activity) -> Decimal | None:
-        pair = held[activity.account_id, activity.symbol_id]
-        return pair.position.realized.get(str(activity.id))
+        return held[pair_of(activity)].position.realized.get(str(activity.id))
 
     return TradesOut(
         trades=[_out(row, realized(row[0])) for row in rows],
@@ -217,7 +203,10 @@ def list_traded_symbols(session: SessionDep) -> list[SymbolOut]:
         select(Instrument.symbol_id, Instrument.symbol, Instrument.currency)
         .where(
             Instrument.symbol_id.in_(
-                select(Activity.symbol_id).where(Activity.lifecycle_status == Lifecycle.ACTIVE)
+                select(Activity.symbol_id).where(
+                    Activity.lifecycle_status == Lifecycle.ACTIVE,
+                    Activity.event_type.in_(list(Side)),
+                )
             )
         )
         .order_by(Instrument.symbol, Instrument.currency)
@@ -231,10 +220,7 @@ def enter_trade(body: TradeIn, session: SessionDep, provider: ProviderDep) -> Po
     the USD/CAD close. A new instrument whose splits cannot be fetched is refused: its position
     would miss them. A refused trade tracks nothing."""
     today = utc_today()
-    with refusals():
-        trade_date = plain_date(body.trade_date, "trade_date")
-    if trade_date > today:
-        raise HTTPException(422, "A trade cannot be dated after today.")
+    trade_date = entry_date(body.trade_date, "trade_date", today, "A trade")
     symbol = clean_ticker(body.symbol)
     require(session, Account, body.account_id, "Account")
     if body.fx_rate_to_cad is not None:
@@ -244,8 +230,7 @@ def enter_trade(body: TradeIn, session: SessionDep, provider: ProviderDep) -> Po
         if rate is None:
             raise HTTPException(422, f"No FX rate is available for {trade_date}. Enter one.")
     symbol_id = make_symbol_id(symbol, body.currency)
-    if session.get(Instrument, symbol_id) is None:
-        register_instrument(session, provider, symbol_id, need_splits=True)
+    track(session, provider, symbol_id)
     entry = TradeEntry(
         account_id=body.account_id,
         symbol_id=symbol_id,
@@ -259,19 +244,18 @@ def enter_trade(body: TradeIn, session: SessionDep, provider: ProviderDep) -> Po
     )
     with refusals():
         activity = record_trade(session, entry, datetime.now(UTC))
-    pair = (activity.account_id, activity.symbol_id)
+    pair = pair_of(activity)
     position = positions(session, today, pairs=[pair])[pair].position
     row = session.execute(_trades().where(Activity.id == activity.id)).one()
     session.commit()
     trade = _out(row, position.realized.get(str(activity.id)))
-    return PostedTradeOut(**trade.model_dump(), position_quantity=position.quantity)
+    return PostedTradeOut(
+        **trade.model_dump(),
+        position_quantity=position.quantity,
+        unknown=position.unknown,
+    )
 
 
 @router.delete("")
 def delete_trades(body: DeleteIn, session: SessionDep) -> DeletedOut:
-    """Voids the trades: they are kept and count for nothing. Ids that are unknown or already
-    voided are skipped."""
-    ids = None if body.all else [id_ for id_ in body.ids if 0 < id_ <= MAX_ID]
-    deleted = void_trades(session, ids, datetime.now(UTC))
-    session.commit()
-    return DeletedOut(deleted=deleted)
+    return delete_activities(session, body, Side)

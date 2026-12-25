@@ -8,7 +8,7 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.accounting.positions import Side, evaluate
-from app.activity.trades import void_trades
+from app.activity.writer import void
 from app.models import TradeDetail
 from tests.helpers import add_account, add_instruments, add_trade
 
@@ -174,7 +174,7 @@ def test_pages_split_the_list(session: Session, client: TestClient) -> None:
 def test_voided_trades_are_gone_from_the_list_and_the_symbols(
     session: Session, client: TestClient, trades: dict[str, int]
 ) -> None:
-    void_trades(session, [trades["mapl_buy"], trades["mapl_unrated"]], datetime.now(UTC))
+    void(session, [trades["mapl_buy"], trades["mapl_unrated"]], Side, datetime.now(UTC))
     session.commit()
 
     assert _ids(client) == [trades["brch_sell"], trades["brch_buy"]]

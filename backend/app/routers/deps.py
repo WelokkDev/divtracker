@@ -12,6 +12,7 @@ from app.db import get_session
 from app.errors import NotFound, Refused
 from app.instruments.identity import split_symbol_id
 from app.instruments.registry import ListingTaken, ensure_instrument, find_listing
+from app.models import Instrument
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +50,12 @@ def register_instrument(
     except Exception:
         with provider_errors(provider):
             raise
+
+
+def track(session: Session, provider: MarketProvider, symbol_id: str) -> None:
+    """Its splits must be fetched too, or its positions would miss them."""
+    if session.get(Instrument, symbol_id) is None:
+        register_instrument(session, provider, symbol_id, need_splits=True)
 
 
 @contextmanager

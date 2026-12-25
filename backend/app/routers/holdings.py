@@ -8,6 +8,7 @@ from sqlalchemy import Row, select
 
 from app.accounting.decimals import relative_change
 from app.accounting.holdings import Valuation, totals, value
+from app.accounting.positions import Unknown
 from app.activity.positions import PairPosition, positions
 from app.clock import utc_today
 from app.instruments.fx import latest_rate
@@ -44,7 +45,9 @@ class HoldingOut(BaseModel):
     unrealized_pnl_cad: PlainDecimal | None
     unrealized_pnl_pct: PlainDecimal | None
     realized_pnl_cad: PlainDecimal | None
-    """Closed positions only: each SELL at the FX rate recorded on it."""
+    """Closed positions only: each result at the FX rate recorded on its activity."""
+    unknown: Unknown | None
+    """Why the quantity or the basis is unknown or, once closed, the realized P&L."""
 
 
 class SummaryOut(BaseModel):
@@ -103,6 +106,7 @@ def _holding(
         unrealized_pnl_cad=valuation.unrealized_pnl_cad,
         unrealized_pnl_pct=valuation.unrealized_pnl_pct,
         realized_pnl_cad=pair.realized_cad if closed else None,
+        unknown=pair.unknown,
     )
 
 
@@ -113,8 +117,8 @@ def get_holdings(
     currency: Currency | None = None,
     include_closed: bool = False,
 ) -> HoldingsOut:
-    """Every position with an active trade. One whose quantity cannot be established is always
-    listed, never shown as closed."""
+    """Every position. One whose quantity cannot be established is always listed, never shown as
+    closed."""
     held = positions(
         session, utc_today(), None if accounts is None else parse_ids(accounts, "accounts")
     )

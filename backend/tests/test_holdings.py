@@ -77,6 +77,7 @@ def test_a_cad_position_is_valued_at_its_quote(
         "change_pct": "0.0435",
         "market_value_cad": "1200",
         "cost_basis_cad": "1000.00",
+        "unknown": None,
         "unrealized_pnl_cad": "200.00",
         "unrealized_pnl_pct": "0.2000",
         "realized_pnl_cad": None,
@@ -153,6 +154,7 @@ def test_an_unknown_basis_keeps_the_market_value_and_withholds_the_rest(
     unknown_row = next(row for row in body["holdings"] if row["account_id"] == account)
     assert (unknown_row["market_value_cad"], unknown_row["avg_cost"]) == ("120", None)
     assert (unknown_row["cost_basis_cad"], unknown_row["unrealized_pnl_cad"]) == (None, None)
+    assert unknown_row["unknown"] == {"cause": "amount", "date": "2026-01-05", "kind": "BUY"}
     summary = body["summary"]
     assert (
         summary["total_market_value_cad"],
@@ -175,6 +177,7 @@ def test_an_unknown_quantity_is_listed_and_never_closed(
     [row] = body["holdings"]
     assert (row["quantity"], row["cost_basis"], row["market_value_cad"]) == (None, None, None)
     assert row["price"] == "12"
+    assert row["unknown"] == {"cause": "overdrawn", "date": "2026-01-06", "kind": "SELL"}
     summary = body["summary"]
     assert (summary["unknown_quantity"], summary["open_positions"]) == (1, 0)
     assert summary["total_market_value_cad"] is None
@@ -208,6 +211,7 @@ def test_a_closed_position_with_an_unknown_rate_has_unknown_realized_pnl(
     [row] = _holdings(client, include_closed="true")["holdings"]
 
     assert (row["quantity"], row["realized_pnl_cad"]) == ("0", None)
+    assert row["unknown"] == {"cause": "rate", "date": "2026-02-02", "kind": "SELL"}
 
 
 def _mapl(session: Session, demo: DemoProvider) -> int:
@@ -263,7 +267,9 @@ def test_a_conflicting_report_makes_the_quantity_unknown_until_settled(
 ) -> None:
     _mapl(session, demo)
     report = _conflict(session, "2025-06-16")
-    assert _by_symbol(_holdings(client))["MAPL_USD"]["quantity"] is None
+    row = _by_symbol(_holdings(client))["MAPL_USD"]
+    assert row["quantity"] is None
+    assert row["unknown"] == {"cause": "split", "date": "2025-06-16", "kind": None}
 
     response = client.post(
         f"/api/instruments/MAPL_USD/corporate-actions/conflicts/{report}",
@@ -281,6 +287,18 @@ def test_a_conflict_dated_before_the_first_trade_changes_nothing(
     _conflict(session, "2024-06-03")
 
     assert _by_symbol(_holdings(client))["MAPL_USD"]["quantity"] == "20"
+
+
+def test_a_conflict_dated_after_the_position_closed_changes_nothing(
+    session: Session, client: TestClient, demo: DemoProvider
+) -> None:
+    account = _mapl(session, demo)
+    add_trade(session, account, "MAPL_USD", Side.SELL, "2025-06-13", "10", "12", fx="1.5")
+    _conflict(session, "2025-06-16")
+
+    [row] = _holdings(client, include_closed="true")["holdings"]
+
+    assert (row["quantity"], row["realized_pnl_cad"], row["unknown"]) == ("0", "30.00", None)
 
 
 def test_filters_select_accounts_and_currencies(

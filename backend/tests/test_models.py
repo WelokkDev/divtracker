@@ -1,5 +1,6 @@
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any
 
 import pytest
 from alembic.autogenerate import compare_metadata
@@ -17,6 +18,7 @@ from app.models import (
     CorporateActionObservation,
     DividendHistory,
     FxRate,
+    IncomeDetail,
     Instrument,
     Portfolio,
     PriceHistory,
@@ -349,7 +351,9 @@ def test_two_active_trades_never_share_an_order(session: Session) -> None:
             "lifecycle_change_reason": " ",
         },
         {"lifecycle_status": "superseded"},
-        {"event_type": "DIVIDEND"},
+        {"event_type": "FEE"},
+        {"symbol_id": None},
+        {"event_type": "DIVIDEND", "symbol_id": None},
         {"source": "import"},
         {"same_day_order": -1},
         {"effective_date": "2026-3-9"},
@@ -388,6 +392,151 @@ def test_the_database_refuses_a_bad_trade_detail(
                 **values,
             }
         )
+    )
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+MINIMAL_INCOME: dict[str, dict[str, object]] = {
+    "DIVIDEND": {"currency": "USD", "gross_amount": Decimal("12.50")},
+    "DISTRIBUTION": {"currency": "USD", "net_amount": Decimal("3.1")},
+    "PAYMENT_IN_LIEU": {"currency": "USD", "gross_amount": Decimal(1)},
+    "RETURN_OF_CAPITAL": {"currency": "USD", "amount": Decimal("4.25")},
+    "STOCK_DIVIDEND": {"quantity": Decimal("0.5")},
+    "INTEREST": {"currency": "CAD", "amount": Decimal("0.73")},
+    "OTHER_INCOME": {"currency": "USD", "amount": Decimal(2)},
+}
+
+
+def _income(
+    session: Session, event_type: str, symbol_id: str | None = "ABC_USD", **facts: object
+) -> int:
+    activity = _activity(session, event_type=event_type, symbol_id=symbol_id)
+    session.add(
+        IncomeDetail(
+            activity_id=activity.id,
+            event_type=event_type,
+            **{**MINIMAL_INCOME[event_type], **facts},
+        )
+    )
+    session.flush()
+    return activity.id
+
+
+@pytest.mark.parametrize("event_type", list(MINIMAL_INCOME))
+def test_every_income_shape_is_stored_exactly(session: Session, event_type: str) -> None:
+    activity_id = _income(session, event_type)
+
+    stored = session.get_one(IncomeDetail, activity_id, populate_existing=True)
+    for name, value in MINIMAL_INCOME[event_type].items():
+        assert getattr(stored, name) == value
+        assert str(getattr(stored, name)) == str(value)
+
+
+@pytest.mark.parametrize("event_type", ["INTEREST", "OTHER_INCOME"])
+def test_interest_and_other_income_may_name_no_security(session: Session, event_type: str) -> None:
+    _income(session, event_type, symbol_id=None)
+    _income(session, event_type, symbol_id=None)
+
+
+def test_a_cash_distribution_keeps_gross_net_and_withholding(session: Session) -> None:
+    _income(
+        session,
+        "DIVIDEND",
+        net_amount=Decimal(85),
+        gross_amount=Decimal(100),
+        withholding_tax_amount=Decimal(15),
+        withholding_tax_currency="CAD",
+        per_share_rate=Decimal("0.25"),
+        ex_date="2026-02-27",
+        pay_date="2026-03-09",
+        fx_rate_to_cad=Decimal("1.35"),
+        fx_rate_source="reported",
+    )
+
+
+@pytest.mark.parametrize(
+    ("event_type", "facts"),
+    [
+        ("DIVIDEND", {"gross_amount": None}),
+        ("DIVIDEND", {"amount": Decimal(1)}),
+        ("DIVIDEND", {"quantity": Decimal(1)}),
+        ("DIVIDEND", {"currency": None}),
+        ("RETURN_OF_CAPITAL", {"amount": None}),
+        ("RETURN_OF_CAPITAL", {"gross_amount": Decimal(1)}),
+        (
+            "RETURN_OF_CAPITAL",
+            {"withholding_tax_amount": Decimal(1), "withholding_tax_currency": "USD"},
+        ),
+        ("STOCK_DIVIDEND", {"currency": "USD"}),
+        ("STOCK_DIVIDEND", {"quantity": None}),
+        ("STOCK_DIVIDEND", {"ex_date": "2026-03-01"}),
+        ("INTEREST", {"amount": None}),
+        ("INTEREST", {"gross_amount": Decimal(1)}),
+        ("INTEREST", {"per_share_rate": Decimal(1)}),
+        ("DIVIDEND", {"gross_amount": Decimal(-1)}),
+        ("DIVIDEND", {"gross_amount": Decimal("NaN")}),
+        ("DIVIDEND", {"gross_amount": Decimal("Infinity")}),
+        ("STOCK_DIVIDEND", {"quantity": Decimal(0)}),
+        ("DIVIDEND", {"currency": "usd"}),
+        ("DIVIDEND", {"currency": "EUR"}),
+        ("DIVIDEND", {"withholding_tax_amount": Decimal(1)}),
+        ("DIVIDEND", {"withholding_tax_currency": "USD"}),
+        ("STOCK_DIVIDEND", {"reported_value_amount": Decimal(1)}),
+        ("STOCK_DIVIDEND", {"cash_in_lieu_currency": "CAD"}),
+        ("DIVIDEND", {"ex_date": "2026-3-1"}),
+        ("DIVIDEND", {"fx_rate_to_cad": Decimal("1.3")}),
+        ("DIVIDEND", {"fx_rate_to_cad": Decimal(0), "fx_rate_source": "reported"}),
+        ("DIVIDEND", {"fx_rate_to_cad": Decimal(1), "fx_rate_source": "guessed"}),
+        ("STOCK_DIVIDEND", {"fx_rate_to_cad": Decimal(1), "fx_rate_source": "reported"}),
+    ],
+)
+def test_the_database_refuses_an_impossible_income_detail(
+    session: Session, event_type: str, facts: dict[str, Any]
+) -> None:
+    with pytest.raises(IntegrityError):
+        _income(session, event_type, **facts)
+
+
+def test_a_detail_always_has_its_activitys_type(session: Session) -> None:
+    trade = _activity(session)
+    session.add(
+        IncomeDetail(activity_id=trade.id, event_type="BUY", currency="USD", amount=Decimal(1))
+    )
+    with pytest.raises(IntegrityError):
+        session.flush()
+    session.rollback()
+
+    dividend = _activity(session, event_type="DIVIDEND")
+    session.add(TradeDetail(activity_id=dividend.id, event_type="DIVIDEND", quantity=Decimal(1)))
+    with pytest.raises(IntegrityError):
+        session.flush()
+    session.rollback()
+
+    dividend = _activity(session, event_type="DIVIDEND")
+    session.add(
+        IncomeDetail(
+            activity_id=dividend.id,
+            event_type="DISTRIBUTION",
+            net_amount=Decimal(1),
+            currency="USD",
+        )
+    )
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+def test_an_activity_has_one_detail_and_a_detail_needs_its_activity(session: Session) -> None:
+    activity_id = _income(session, "DIVIDEND")
+    session.add(
+        IncomeDetail(activity_id=activity_id, event_type="DIVIDEND", **MINIMAL_INCOME["DIVIDEND"])
+    )
+    with pytest.raises(IntegrityError):
+        session.flush()
+    session.rollback()
+
+    session.add(
+        IncomeDetail(activity_id=999_999, event_type="DIVIDEND", **MINIMAL_INCOME["DIVIDEND"])
     )
     with pytest.raises(IntegrityError):
         session.flush()

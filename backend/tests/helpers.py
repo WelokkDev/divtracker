@@ -1,9 +1,16 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import fields
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any
 
+from sqlalchemy import event
 from sqlalchemy.orm import Session
 
+from app.accounting.income import IncomeFacts, IncomeType
 from app.accounting.positions import Side
+from app.activity.income import IncomeEntry, record_income
 from app.activity.trades import TradeEntry, record_trade
 from app.adapters.market.demo import DemoProvider
 from app.instruments.fx import USD_CAD
@@ -66,3 +73,38 @@ def add_trade(
 def add_usd_cad(session: Session, day: str, close: str) -> None:
     session.add(FxRate(pair=USD_CAD, date=day, close=Decimal(close), provider="demo"))
     session.flush()
+
+
+_DECIMAL_FACTS = {item.name for item in fields(IncomeFacts) if "Decimal" in str(item.type)}
+
+
+def add_income(
+    session: Session,
+    account_id: int,
+    symbol_id: str | None,
+    event_type: str,
+    day: str,
+    **facts: str,
+) -> int:
+    """`facts` are `IncomeFacts` fields, amounts written as strings."""
+    values: dict[str, Any] = {
+        name: Decimal(value) if name in _DECIMAL_FACTS else value for name, value in facts.items()
+    }
+    entry = IncomeEntry(account_id, symbol_id, IncomeType(event_type), day, IncomeFacts(**values))
+    return record_income(session, entry, datetime.now(UTC)).id
+
+
+@contextmanager
+def statements(session: Session) -> Iterator[list[str]]:
+    """The SQL `session` sends inside the block."""
+    seen: list[str] = []
+
+    def record(*args: Any) -> None:
+        seen.append(args[2])
+
+    bind = session.connection()
+    event.listen(bind, "before_cursor_execute", record)
+    try:
+        yield seen
+    finally:
+        event.remove(bind, "before_cursor_execute", record)

@@ -137,6 +137,9 @@ def test_no_rate_at_all_is_refused_and_tracks_nothing(
         {"quantity": "0"},
         {"quantity": "-1"},
         {"quantity": "NaN"},
+        {"quantity": 10},
+        {"price": 123456789.123456789123456789},
+        {"price": "1e3"},
         {"price": "0"},
         {"price": "Infinity"},
         {"commission": "-0.01"},
@@ -148,7 +151,7 @@ def test_no_rate_at_all_is_refused_and_tracks_nothing(
     ],
 )
 def test_a_refusal_tracks_nothing(
-    session: Session, client: TestClient, account: int, overrides: dict[str, str]
+    session: Session, client: TestClient, account: int, overrides: dict[str, object]
 ) -> None:
     assert _post(client, account, **overrides).status_code == 422
 
@@ -205,5 +208,7 @@ def test_selling_more_than_is_held_is_recorded_with_an_unknown_position(
     response = _post(client, account, side="SELL", quantity="11", trade_date="2026-03-03")
 
     assert response.status_code == 201
-    assert (response.json()["position_quantity"], response.json()["realized_pnl"]) == (None, None)
+    body = response.json()
+    assert (body["position_quantity"], body["realized_pnl"]) == (None, None)
+    assert body["unknown"] == {"cause": "overdrawn", "date": "2026-03-03", "kind": "SELL"}
     assert _count(session, Activity) == 2

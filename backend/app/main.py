@@ -5,10 +5,11 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
-from app.routers import holdings, instruments, market, portfolios, trades, watchlist
+from app.routers import holdings, income, instruments, market, portfolios, trades, watchlist
 
 api = APIRouter(prefix="/api")
 api.include_router(holdings.router)
+api.include_router(income.router)
 api.include_router(instruments.router)
 api.include_router(market.router)
 api.include_router(portfolios.router)
