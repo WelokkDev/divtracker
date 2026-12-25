@@ -5,24 +5,31 @@ import type { Column, Preset } from "@/components/table/table-config";
 import { Badge } from "@/components/ui/badge";
 import { Change } from "@/components/ui/change";
 import { SignedMoney } from "@/components/ui/signed-money";
+import { Unavailable } from "@/components/ui/unavailable";
 import { Value } from "@/components/ui/value";
 import { formatAccount, formatMoney, formatQuantity } from "@/lib/format";
 import { numeric } from "@/lib/sort";
-
-const UNKNOWN_QUANTITY =
-  "The quantity cannot be established: a sale exceeds what was bought before it, or a split " +
-  "report conflicts with the recorded split. Fix the trades, or settle the split on the symbol page.";
-const UNKNOWN_BASIS = "A purchase of unknown cost leaves the cost basis unknown.";
-const UNKNOWN_REALIZED =
-  "A sale's profit or its FX rate is unknown, so the realized total cannot be established.";
+import { unknownReason } from "@/lib/unknown";
 
 export const isClosed = (holding: Holding) =>
   holding.quantity !== null && Number(holding.quantity) === 0;
 
+function UnknownBadge({ holding, label }: { holding: Holding; label: string }) {
+  return holding.unknown === null ? (
+    <Unavailable />
+  ) : (
+    <Badge
+      icon={CircleAlert}
+      label={label}
+      title={unknownReason(holding.unknown, holding.currency)}
+    />
+  );
+}
+
 function ProfitOrLoss({ holding }: { holding: Holding }) {
   if (isClosed(holding)) {
     return holding.realized_pnl_cad === null ? (
-      <Badge icon={CircleAlert} label="Incomplete" title={UNKNOWN_REALIZED} />
+      <UnknownBadge holding={holding} label="Incomplete" />
     ) : (
       <>
         <SignedMoney value={holding.realized_pnl_cad} />
@@ -31,7 +38,7 @@ function ProfitOrLoss({ holding }: { holding: Holding }) {
     );
   }
   if (holding.quantity !== null && holding.cost_basis === null) {
-    return <Badge icon={CircleAlert} label="Basis unknown" title={UNKNOWN_BASIS} />;
+    return <UnknownBadge holding={holding} label="Basis unknown" />;
   }
   return (
     <>
@@ -61,7 +68,7 @@ export const HOLDING_COLUMNS: Column<Holding>[] = [
     sortable: true,
     cell: (h) =>
       h.quantity === null ? (
-        <Badge icon={CircleAlert} label="Needs attention" title={UNKNOWN_QUANTITY} />
+        <UnknownBadge holding={h} label="Needs attention" />
       ) : (
         formatQuantity(h.quantity)
       ),

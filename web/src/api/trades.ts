@@ -1,7 +1,9 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
+import { type ActivityFilters, filterParams, useRecordActivity } from "@/api/activities";
 import { type Currency, decimal, getJson, plainDate, sendJson } from "@/api/client";
 import { instrumentRefSchema } from "@/api/market";
+import { unknownSchema } from "@/api/unknown";
 import type { Sort } from "@/lib/sort";
 
 const sideSchema = z.enum(["BUY", "SELL"]);
@@ -30,19 +32,16 @@ const tradesSchema = z.object({
   page_size: z.number().int(),
 });
 
-const postedSchema = tradeSchema.extend({ position_quantity: decimal.nullable() });
+const postedSchema = tradeSchema.extend({
+  position_quantity: decimal.nullable(),
+  unknown: unknownSchema.nullable(),
+});
 
 export type Side = z.infer<typeof sideSchema>;
 export type Trade = z.infer<typeof tradeSchema>;
 export type PostedTrade = z.infer<typeof postedSchema>;
 
-export type TradeFilters = {
-  from?: string;
-  to?: string;
-  accounts: string[];
-  symbols: string[];
-  side?: Side;
-};
+export type TradeFilters = ActivityFilters & { symbols: string[]; side?: Side };
 
 export type TradeQuery = TradeFilters & { page: number; pageSize: number; sort: Sort[] };
 
@@ -59,27 +58,13 @@ export type TradeInput = {
 };
 
 function searchParams(query: TradeQuery): URLSearchParams {
-  const params = new URLSearchParams({
+  return filterParams(query, {
     page: String(query.page),
     page_size: String(query.pageSize),
+    symbols: query.symbols.join(","),
+    side: query.side,
+    sort: query.sort.map((sort) => `${sort.key}:${sort.desc ? "desc" : "asc"}`).join(","),
   });
-  const optional: [string, string | undefined][] = [
-    ["from", query.from],
-    ["to", query.to],
-    ["accounts", query.accounts.join(",") || undefined],
-    ["symbols", query.symbols.join(",") || undefined],
-    ["side", query.side],
-    [
-      "sort",
-      query.sort.map((sort) => `${sort.key}:${sort.desc ? "desc" : "asc"}`).join(",") || undefined,
-    ],
-  ];
-  for (const [key, value] of optional) {
-    if (value) {
-      params.set(key, value);
-    }
-  }
-  return params;
 }
 
 export function useTrades(query: TradeQuery) {
@@ -97,32 +82,9 @@ export function useTradeSymbols() {
   });
 }
 
-function useRefresh() {
-  const queryClient = useQueryClient();
-  return () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["trades"] }),
-      queryClient.invalidateQueries({ queryKey: ["holdings"] }),
-    ]);
-}
-
-/** `onSaved` runs even if the caller unmounts while the trade is saving. */
 export function useEnterTrade(onSaved: (trade: PostedTrade) => void) {
-  const refresh = useRefresh();
-  return useMutation({
-    mutationFn: (trade: TradeInput) => sendJson("POST", "/trades", trade, postedSchema),
-    onSuccess: async (trade) => {
-      await refresh();
-      onSaved(trade);
-    },
-  });
-}
-
-export function useDeleteTrades() {
-  const refresh = useRefresh();
-  return useMutation({
-    mutationFn: (target: { ids: number[] } | { all: true }) =>
-      sendJson("DELETE", "/trades", target, z.object({ deleted: z.number().int() })),
-    onSuccess: refresh,
-  });
+  return useRecordActivity(
+    (trade: TradeInput) => sendJson("POST", "/trades", trade, postedSchema),
+    onSaved,
+  );
 }

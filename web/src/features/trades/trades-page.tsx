@@ -1,33 +1,28 @@
-import { Link } from "@tanstack/react-router";
-import { ArrowLeftRight, Plus, Trash2, X } from "lucide-react";
+import { ArrowLeftRight, Plus } from "lucide-react";
 import { useState } from "react";
+import { isFiltered as hasActivityFilters } from "@/api/activities";
 import { accountOptions, usePortfolios } from "@/api/portfolios";
-import { type Trade, type TradeFilters, useDeleteTrades, useTrades } from "@/api/trades";
+import { type TradeFilters, useTrades } from "@/api/trades";
 import { PageHeader } from "@/components/layout/page-header";
+import { NeedsAccount } from "@/components/needs-account";
 import { ColumnsMenu } from "@/components/table/columns-menu";
 import { DataTable } from "@/components/table/data-table";
+import { DeleteRows } from "@/components/table/delete-rows";
 import { Pagination } from "@/components/table/pagination";
 import { useTableConfig } from "@/components/table/table-config";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorText } from "@/components/ui/error-text";
+import { Warning } from "@/components/ui/warning";
 import { AddTradeDialog } from "@/features/trades/add-trade-dialog";
-import { DeleteTradesDialog } from "@/features/trades/delete-trades-dialog";
 import { TRADE_COLUMNS, TRADE_PRESETS } from "@/features/trades/trade-columns";
 import { TradeFiltersBar } from "@/features/trades/trade-filters";
-import { symbolText } from "@/lib/symbol";
-
-type OpenDialog = "add" | "delete" | "delete-all" | null;
+import { positionWarning } from "@/lib/unknown";
 
 const NO_FILTERS: TradeFilters = { accounts: [], symbols: [] };
 
 function isFiltered(filters: TradeFilters): boolean {
-  const { from, to, side, accounts, symbols } = filters;
-  return Boolean(from || to || side || accounts.length > 0 || symbols.length > 0);
-}
-
-function unknownPositionWarning(trade: Trade): string {
-  return `${symbolText(trade)} in ${trade.account_name} no longer has a known quantity: a sale exceeds what was bought before it, or a split report conflicts with the recorded split.`;
+  return hasActivityFilters(filters) || Boolean(filters.side || filters.symbols.length > 0);
 }
 
 export function TradesPage() {
@@ -35,12 +30,11 @@ export function TradesPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
-  const [dialog, setDialog] = useState<OpenDialog>(null);
+  const [adding, setAdding] = useState(false);
   const [warning, setWarning] = useState<string | null>(null);
   const table = useTableConfig("trades", TRADE_COLUMNS, TRADE_PRESETS);
   const trades = useTrades({ ...filters, page, pageSize, sort: table.sort });
   const portfolios = usePortfolios();
-  const remove = useDeleteTrades();
   const hasAccounts = portfolios.data?.some((portfolio) => portfolio.accounts.length > 0);
 
   function restart() {
@@ -48,14 +42,9 @@ export function TradesPage() {
     setSelected(new Set());
   }
 
-  function open(next: OpenDialog) {
-    remove.reset();
-    setDialog(next);
-  }
-
-  const close = () => setDialog(null);
+  const close = () => setAdding(false);
   const addButton = (
-    <Button onClick={() => open("add")} disabled={!hasAccounts}>
+    <Button onClick={() => setAdding(true)} disabled={!hasAccounts}>
       <Plus aria-hidden="true" />
       Add trade
     </Button>
@@ -69,26 +58,8 @@ export function TradesPage() {
   return (
     <div className="space-y-4">
       <PageHeader title="Trades" action={data?.total !== 0 || filtered ? addButton : undefined} />
-      {portfolios.data && !hasAccounts && (
-        <p className="text-sm text-muted-foreground">
-          Trades are held in accounts.{" "}
-          <Link to="/settings" className="underline underline-offset-4">
-            Create one in Settings
-          </Link>{" "}
-          first.
-        </p>
-      )}
-      {warning && (
-        <div
-          role="status"
-          className="flex items-start gap-2 rounded-lg border border-negative/40 p-3 text-sm"
-        >
-          <p className="flex-1">{warning}</p>
-          <Button variant="ghost" size="icon" aria-label="Dismiss" onClick={() => setWarning(null)}>
-            <X aria-hidden="true" />
-          </Button>
-        </div>
-      )}
+      {portfolios.data && !hasAccounts && <NeedsAccount>Trades are held in accounts.</NeedsAccount>}
+      {warning && <Warning onDismiss={() => setWarning(null)}>{warning}</Warning>}
       <ErrorText>{trades.error?.message}</ErrorText>
 
       {data?.total === 0 && !filtered ? (
@@ -110,17 +81,13 @@ export function TradesPage() {
               }}
             />
             <div className="ml-auto flex gap-2">
-              <Button
-                variant="secondary"
-                disabled={selectedOnPage.length === 0}
-                onClick={() => open("delete")}
-              >
-                <Trash2 aria-hidden="true" />
-                Delete selected{selectedOnPage.length > 0 ? ` (${selectedOnPage.length})` : ""}
-              </Button>
-              <Button variant="ghost" onClick={() => open("delete-all")}>
-                Delete all
-              </Button>
+              <DeleteRows
+                path="/trades"
+                noun={{ one: "trade", many: "trades" }}
+                consequence="Holdings and realized P&L are worked out again without them."
+                selected={selectedOnPage}
+                onDeleted={restart}
+              />
               <ColumnsMenu config={table} />
             </div>
           </div>
@@ -154,29 +121,13 @@ export function TradesPage() {
         </>
       )}
 
-      {dialog === "add" && portfolios.data && (
+      {adding && portfolios.data && (
         <AddTradeDialog
           portfolios={portfolios.data}
           onSaved={(trade) => {
-            setWarning(trade.position_quantity === null ? unknownPositionWarning(trade) : null);
+            setWarning(positionWarning(trade));
             close();
           }}
-          onClose={close}
-        />
-      )}
-      {(dialog === "delete" || dialog === "delete-all") && (
-        <DeleteTradesDialog
-          count={dialog === "delete-all" ? "all" : selectedOnPage.length}
-          pending={remove.isPending}
-          error={remove.error}
-          onConfirm={() =>
-            remove.mutate(dialog === "delete-all" ? { all: true } : { ids: selectedOnPage }, {
-              onSuccess: () => {
-                close();
-                restart();
-              },
-            })
-          }
           onClose={close}
         />
       )}

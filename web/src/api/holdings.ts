@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { type Currency, decimal, getJson } from "@/api/client";
 import { instrumentRefSchema } from "@/api/market";
+import { unknownSchema } from "@/api/unknown";
 
 const holdingSchema = instrumentRefSchema.extend({
   account_id: z.number().int(),
@@ -18,6 +19,7 @@ const holdingSchema = instrumentRefSchema.extend({
   unrealized_pnl_cad: decimal.nullable(),
   unrealized_pnl_pct: decimal.nullable(),
   realized_pnl_cad: decimal.nullable(),
+  unknown: unknownSchema.nullable(),
 });
 
 const summarySchema = z.object({

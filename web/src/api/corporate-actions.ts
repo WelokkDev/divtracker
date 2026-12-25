@@ -24,6 +24,7 @@ const conflictSchema = z.object({
 const corporateActionsSchema = z.object({
   splits: z.array(splitSchema),
   conflicts: z.array(conflictSchema),
+  provider_reports_splits: z.boolean(),
 });
 
 export type Split = z.infer<typeof splitSchema>;

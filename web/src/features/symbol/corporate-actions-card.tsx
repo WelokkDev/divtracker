@@ -151,11 +151,21 @@ export function CorporateActionsCard({ instrument }: { instrument: Instrument })
               symbolId={instrument.symbol_id}
             />
           )}
+          {!data.provider_reports_splits && (
+            <p className="text-sm text-muted-foreground">
+              Your data provider has no split data. Enter each split below, or quantities will be
+              wrong after one.
+            </p>
+          )}
           {data.splits.length === 0 ? (
             <EmptyState
               icon={SplitIcon}
               title="No splits recorded"
-              description="Splits the provider reports appear here. Enter one it misses below."
+              description={
+                data.provider_reports_splits
+                  ? "Splits the provider reports appear here. Enter one it misses below."
+                  : "Splits you enter appear here."
+              }
             />
           ) : (
             <SplitTable splits={data.splits} symbolId={instrument.symbol_id} />
