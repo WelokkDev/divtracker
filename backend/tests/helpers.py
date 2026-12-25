@@ -9,9 +9,10 @@ from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from app.accounting.income import IncomeFacts, IncomeType
-from app.accounting.positions import Side
+from app.accounting.positions import Side, TransferType
 from app.activity.income import IncomeEntry, record_income
 from app.activity.trades import TradeEntry, record_trade
+from app.activity.transfers import TransferEntry, record_transfer
 from app.adapters.market.demo import DemoProvider
 from app.instruments.fx import USD_CAD
 from app.instruments.identity import split_symbol_id
@@ -92,6 +93,28 @@ def add_income(
     }
     entry = IncomeEntry(account_id, symbol_id, IncomeType(event_type), day, IncomeFacts(**values))
     return record_income(session, entry, datetime.now(UTC)).id
+
+
+def add_transfer(
+    session: Session,
+    account_id: int,
+    symbol_id: str,
+    direction: TransferType,
+    day: str,
+    quantity: str,
+    basis: str | None = None,
+    basis_currency: str | None = None,
+) -> int:
+    entry = TransferEntry(
+        account_id,
+        symbol_id,
+        direction,
+        day,
+        Decimal(quantity),
+        None if basis is None else Decimal(basis),
+        basis_currency,
+    )
+    return record_transfer(session, entry, datetime.now(UTC)).id
 
 
 @contextmanager

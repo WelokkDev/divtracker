@@ -6,10 +6,10 @@ from sqlalchemy import exists, func, select, update
 from sqlalchemy.orm import Session
 
 from app.errors import NotFound, Refused
-from app.models import Account, Activity, IncomeDetail, TradeDetail
+from app.models import Account, Activity, IncomeDetail, TradeDetail, TransferDetail
 from app.models.activity import Lifecycle, Source
 
-Detail = type[TradeDetail] | type[IncomeDetail]
+Detail = type[TradeDetail] | type[IncomeDetail] | type[TransferDetail]
 
 _FX = frozenset({"fx_rate_to_cad", "fx_rate_source"})
 

@@ -4,6 +4,8 @@ import { symbolText } from "@/lib/symbol";
 const ENTRIES: Record<NonNullable<Unknown["kind"]>, string> = {
   BUY: "purchase",
   SELL: "sale",
+  TRANSFER_IN: "transfer in",
+  TRANSFER_OUT: "transfer out",
   STOCK_DIVIDEND: "stock dividend",
   RETURN_OF_CAPITAL: "return of capital",
 };

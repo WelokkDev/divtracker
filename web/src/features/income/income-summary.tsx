@@ -53,9 +53,18 @@ const COLUMNS: Column<Subtotal>[] = [
   { id: "events", header: "Entries", align: "right", wide: true, cell: (s) => s.event_count },
 ];
 
+/** The metrics with a missing value that no subtotal counts, so no row shows as incomplete. */
+function uncounted({ coverage, subtotals }: IncomeSummary) {
+  return coverage.filter((c) => {
+    const counted = subtotals
+      .filter((s) => s.category === c.category && s.metric === c.metric)
+      .reduce((sum, s) => sum + s.unscoped_unknown_count, 0);
+    return c.unscoped_unknown_count > counted;
+  });
+}
+
 /** Totals per currency. Nothing is converted or added across currencies. */
 export function IncomeSummaryTable({ summary }: { summary: IncomeSummary }) {
-  const missing = summary.coverage.filter((c) => c.scopes.length === 0);
   return (
     <div className="space-y-2">
       <DataTable
@@ -63,10 +72,11 @@ export function IncomeSummaryTable({ summary }: { summary: IncomeSummary }) {
         rows={summary.subtotals}
         rowKey={(s) => `${s.category} ${s.metric} ${s.scope}`}
       />
-      {missing.map((c) => (
+      {uncounted(summary).map((c) => (
         <p key={`${c.category} ${c.metric}`} className="text-xs text-muted-foreground">
-          {metric(c.metric)} is not recorded on any of the {c.event_count}{" "}
-          {CATEGORIES[c.category].toLowerCase()} entries.
+          {metric(c.metric)} is not recorded on{" "}
+          {c.unscoped_unknown_count === c.event_count ? "any" : c.unscoped_unknown_count} of the{" "}
+          {c.event_count} {CATEGORIES[c.category].toLowerCase()} entries.
         </p>
       ))}
       {summary.inconsistent_count > 0 && (

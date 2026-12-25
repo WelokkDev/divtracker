@@ -16,16 +16,24 @@ class Side(StrEnum):
     SELL = "SELL"
 
 
+class TransferType(StrEnum):
+    TRANSFER_IN = "TRANSFER_IN"
+    TRANSFER_OUT = "TRANSFER_OUT"
+
+
 class Kind(StrEnum):
     """The activities that change a position."""
 
     BUY = "BUY"
     SELL = "SELL"
+    TRANSFER_IN = "TRANSFER_IN"
+    TRANSFER_OUT = "TRANSFER_OUT"
     STOCK_DIVIDEND = "STOCK_DIVIDEND"
     RETURN_OF_CAPITAL = "RETURN_OF_CAPITAL"
 
 
-_ACQUIRE = frozenset({Kind.BUY, Kind.STOCK_DIVIDEND})
+_ACQUIRE = frozenset({Kind.BUY, Kind.TRANSFER_IN, Kind.STOCK_DIVIDEND})
+_DISPOSE = frozenset({Kind.SELL, Kind.TRANSFER_OUT})
 _REALIZING = frozenset({Kind.SELL, Kind.RETURN_OF_CAPITAL})
 
 
@@ -63,8 +71,10 @@ class Event:
 
     - BUY: the total cost, commission included;
     - SELL: the net proceeds after commission;
+    - TRANSFER_IN: the basis that came with the shares;
     - STOCK_DIVIDEND: the value of the shares received;
-    - RETURN_OF_CAPITAL: the capital returned.
+    - RETURN_OF_CAPITAL: the capital returned;
+    - TRANSFER_OUT: unused, since the shares leave at average cost.
     """
     order: int = 0
     """Orders activities on the same date."""
@@ -122,7 +132,7 @@ def evaluate(
     """The position after every event and split dated on or before `evaluation_date`.
 
     Events go in date order, then by `order`, then by event id. A split applies before an event
-    on its date, and one after the last event still applies. Selling more than is held, or
+    on its date, and one after the last event still applies. Moving out more than is held, or
     an `unresolved_dates` entry on or before `evaluation_date`, makes the quantity unknown, and
     with it every realized result: a missing event could be anywhere before it. A split with no
     usable ratio does so from its date on, and only when shares are held.
@@ -203,8 +213,8 @@ class _Walk:
             return
         if event.kind in _ACQUIRE:
             self._acquire(event)
-        elif event.kind == Kind.SELL:
-            self._sell(event)
+        elif event.kind in _DISPOSE:
+            self._dispose(event)
         else:
             self._return_capital(event)
 
@@ -219,21 +229,26 @@ class _Walk:
         elif self.basis_unknown is None:
             self.basis += event.amount
 
-    def _sell(self, event: Event) -> None:
+    def _dispose(self, event: Event) -> None:
+        """A SELL realizes against the basis it removes. A TRANSFER_OUT takes its share of the
+        basis with it and realizes nothing."""
+        sell = event.kind == Kind.SELL
         left = _left(self.quantity, event.quantity)
         if left < 0:
             self.lose_history(Unknown(Cause.OVERDRAWN, event.date, event.kind))
-            self.realized[event.event_id] = None
+            if sell:
+                self.realized[event.event_id] = None
             return
         removed = None
         if self.basis_unknown is None:
             kept = self.basis * left / self.quantity
             removed = self.basis - kept
             self.basis = kept
-        if removed is not None and event.amount is not None:
-            self.realized[event.event_id] = event.amount - removed
-        else:
-            self._lose_result(event, self.basis_unknown or _no_amount(event))
+        if sell:
+            if removed is not None and event.amount is not None:
+                self.realized[event.event_id] = event.amount - removed
+            else:
+                self._lose_result(event, self.basis_unknown or _no_amount(event))
         self.quantity = left
         if self.quantity == _ZERO:
             self.basis = _ZERO

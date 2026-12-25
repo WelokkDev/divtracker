@@ -24,6 +24,7 @@ from app.models import (
     CorporateActionObservation,
     IncomeDetail,
     TradeDetail,
+    TransferDetail,
 )
 from app.models.activity import Lifecycle
 
@@ -52,7 +53,8 @@ def positions(
     account_ids: Collection[int] | None = None,
     pairs: Collection[Pair] | None = None,
 ) -> dict[Pair, PairPosition]:
-    """Every position with an active trade, stock dividend, or return of capital, as of `today`.
+    """Every position with an active trade, transfer, stock dividend, or return of capital, as
+    of `today`.
 
     An amount counts toward the basis only in the instrument's currency; in another one it is
     unknown, never converted. Splits come from the recorded facts. A provider report that
@@ -68,17 +70,18 @@ def positions(
     if pairs is not None:
         where.append(tuple_(Activity.account_id, Activity.symbol_id).in_(list(pairs)))
     rows = session.execute(
-        select(Activity, TradeDetail, IncomeDetail)
+        select(Activity, TradeDetail, IncomeDetail, TransferDetail)
         .outerjoin(TradeDetail, TradeDetail.activity_id == Activity.id)
         .outerjoin(IncomeDetail, IncomeDetail.activity_id == Activity.id)
+        .outerjoin(TransferDetail, TransferDetail.activity_id == Activity.id)
         .where(*where)
     ).all()
     events: dict[Pair, list[Event]] = defaultdict(list)
     missing: dict[Pair, list[str]] = defaultdict(list)
     rates: dict[str, Decimal | None] = {}
-    for activity, trade, income in rows:
+    for activity, trade, income, transfer in rows:
         pair = pair_of(activity)
-        event = _event(activity, split_symbol_id(pair[1])[1], trade, income)
+        event = _event(activity, split_symbol_id(pair[1])[1], trade, income, transfer)
         if event is None:
             missing[pair].append(activity.effective_date)
             continue
@@ -121,6 +124,7 @@ def _event(
     currency: str,
     trade: TradeDetail | None,
     income: IncomeDetail | None,
+    transfer: TransferDetail | None,
 ) -> Event | None:
     """`None` when its detail is missing or incomplete."""
     kind = Kind(activity.event_type)
@@ -129,6 +133,10 @@ def _event(
     if trade is not None:
         amount = trade.total_cost if kind == Kind.BUY else trade.net_proceeds
         return Event(*base, trade.quantity, amount, order)
+    if transfer is not None:
+        basis = transfer.transferred_basis_amount if kind == Kind.TRANSFER_IN else None
+        basis = _native(basis, transfer.transferred_basis_currency, currency)
+        return Event(*base, transfer.quantity, basis, order)
     if income is None:
         return None
     if kind == Kind.STOCK_DIVIDEND:

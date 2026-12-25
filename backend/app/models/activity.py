@@ -14,7 +14,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.accounting.income import CASH_TYPES, NEUTRAL_TYPES, IncomeType
-from app.accounting.positions import Side
+from app.accounting.positions import Side, TransferType
 from app.db import Base
 from app.instruments.identity import CURRENCIES
 from app.models.checks import magnitude, one_of, plain_date, positive, together
@@ -46,7 +46,7 @@ class Activity(Base):
         UniqueConstraint("id", "event_type"),
         CheckConstraint(plain_date("effective_date")),
         CheckConstraint("same_day_order >= 0"),
-        CheckConstraint(one_of("event_type", Side, IncomeType)),
+        CheckConstraint(one_of("event_type", Side, IncomeType, TransferType)),
         CheckConstraint(f"symbol_id IS NOT NULL OR {one_of('event_type', sorted(NEUTRAL_TYPES))}"),
         CheckConstraint(one_of("lifecycle_status", Lifecycle)),
         CheckConstraint(one_of("source", Source)),
@@ -206,3 +206,39 @@ class IncomeDetail(Base):
     cash_in_lieu_currency: Mapped[str | None]
     fx_rate_to_cad: Mapped[Decimal | None]
     fx_rate_source: Mapped[str | None]
+
+
+REFERENCE_MAX = 200
+
+
+class TransferDetail(Base):
+    """Each leg is its own activity."""
+
+    __tablename__ = "transfer_details"
+    __table_args__ = (
+        *_detail_of(TransferType),
+        CheckConstraint(positive("quantity")),
+        CheckConstraint(magnitude("transferred_basis_amount")),
+        CheckConstraint(magnitude("reported_market_value_amount")),
+        CheckConstraint(_currency("transferred_basis_currency")),
+        CheckConstraint(_currency("reported_market_value_currency")),
+        CheckConstraint(together("transferred_basis_amount", "transferred_basis_currency")),
+        CheckConstraint(together("reported_market_value_amount", "reported_market_value_currency")),
+        CheckConstraint(plain_date("original_acquisition_date")),
+        CheckConstraint(
+            "counterparty_reference = btrim(counterparty_reference)"
+            f" AND length(counterparty_reference) BETWEEN 1 AND {REFERENCE_MAX}"
+        ),
+    )
+
+    activity_id: Mapped[int] = mapped_column(primary_key=True)
+    event_type: Mapped[str]
+    quantity: Mapped[Decimal]
+    transferred_basis_amount: Mapped[Decimal | None]
+    """The total basis that came with the shares. Used only on a transfer in."""
+    transferred_basis_currency: Mapped[str | None]
+    original_acquisition_date: Mapped[str | None]
+    counterparty_reference: Mapped[str | None]
+    reported_market_value_amount: Mapped[Decimal | None]
+    """Shown, never used in a calculation."""
+    reported_market_value_currency: Mapped[str | None]

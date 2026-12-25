@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.accounting.positions import Position, Side
+from app.accounting.positions import Position, Side, TransferType
 from app.activity.positions import PairPosition, positions
 from app.activity.writer import void
 from app.models import Activity, IncomeDetail
@@ -17,6 +17,7 @@ from tests.helpers import (
     add_income,
     add_instruments,
     add_trade,
+    add_transfer,
     statements,
 )
 
@@ -71,7 +72,7 @@ def roc(
 
 
 def unknown_basis(session: Session, account: int) -> None:
-    stock_dividend(session, account, D1, "10")
+    add_transfer(session, account, SYMBOL, TransferType.TRANSFER_IN, D1, "10")
 
 
 def test_a_stock_dividend_adds_its_shares_and_their_value(session: Session, account: int) -> None:
@@ -363,7 +364,7 @@ def test_an_activity_without_its_detail_makes_its_position_unknown(
     session: Session, account: int
 ) -> None:
     buy(session, account)
-    for symbol_id, kind in ((SYMBOL, "STOCK_DIVIDEND"), ("BRCH_CAD", "RETURN_OF_CAPITAL")):
+    for symbol_id, kind in ((SYMBOL, "STOCK_DIVIDEND"), ("BRCH_CAD", "TRANSFER_IN")):
         session.add(
             Activity(
                 account_id=account,

@@ -331,12 +331,20 @@ def test_the_engine_refuses_signed_floating_or_malformed_input() -> None:
     with pytest.raises(TypeError):
         Event("x", Kind.BUY, "2024-01-02", 5.0, None)  # type: ignore[arg-type]  # the refusal under test
     with pytest.raises(ValueError):
-        event(Kind.STOCK_DIVIDEND, "x", "2024-01-02", "0", None)
+        event(Kind.TRANSFER_IN, "x", "2024-01-02", "0", None)
     with pytest.raises(ValueError):
         event(Kind.RETURN_OF_CAPITAL, "x", "2024-01-02", "1", "10")
     with pytest.raises(ValueError):
         event(Kind.STOCK_DIVIDEND, "x", "2024-01-02", "1", "-1")
     assert sell("x", "2024-01-02", "1", "-1").amount == D(-1)
+
+
+def transfer_in(event_id: str, day: str, quantity: str, basis: str | None, order: int = 0) -> Event:
+    return event(Kind.TRANSFER_IN, event_id, day, quantity, basis, order)
+
+
+def transfer_out(event_id: str, day: str, quantity: str, order: int = 0) -> Event:
+    return event(Kind.TRANSFER_OUT, event_id, day, quantity, None, order)
 
 
 def stock_dividend(event_id: str, day: str, quantity: str, value: str | None) -> Event:
@@ -345,6 +353,50 @@ def stock_dividend(event_id: str, day: str, quantity: str, value: str | None) ->
 
 def return_of_capital(event_id: str, day: str, amount: str | None, order: int = 0) -> Event:
     return event(Kind.RETURN_OF_CAPITAL, event_id, day, "0", amount, order)
+
+
+def test_a_transfer_in_without_basis_adds_shares_and_realizes_nothing() -> None:
+    position = run([transfer_in("t1", "2024-01-02", "40", None)])
+
+    assert (position.quantity, position.cost_basis) == (D(40), None)
+    assert position.realized == {}
+
+
+def test_a_transfer_in_with_its_basis_joins_the_pool() -> None:
+    position = run(
+        [buy("b1", "2024-01-02", "10", "100"), transfer_in("t1", "2024-01-03", "10", "300")]
+    )
+
+    assert (position.cost_basis, position.avg_cost) == (D(400), D(20))
+
+
+def test_a_transfer_out_takes_its_share_of_the_basis_and_realizes_nothing() -> None:
+    position = run([buy("b1", "2024-01-02", "100", "1000"), transfer_out("t1", "2024-03-01", "40")])
+
+    assert (position.quantity, position.cost_basis) == (D(60), D(600))
+    assert position.realized == {}
+    assert position.realized_unknown is None
+
+
+def test_a_pool_closed_by_a_transfer_starts_clean_and_keeps_realized_known() -> None:
+    position = run(
+        [
+            transfer_in("t1", "2024-01-02", "5", None),
+            transfer_out("t2", "2024-01-05", "5"),
+            buy("b1", "2024-02-01", "3", "30"),
+        ]
+    )
+
+    assert position.cost_basis == D(30)
+    assert position.realized_unknown is None
+
+
+def test_transferring_out_more_than_is_held_makes_the_quantity_unknown() -> None:
+    position = run([buy("b1", "2024-01-02", "10", "100"), transfer_out("t1", "2024-01-03", "11")])
+
+    assert position.quantity is None
+    assert position.unknown == Unknown(Cause.OVERDRAWN, "2024-01-03", Kind.TRANSFER_OUT)
+    assert position.realized == {}
 
 
 def test_a_stock_dividend_adds_its_shares_and_their_value() -> None:

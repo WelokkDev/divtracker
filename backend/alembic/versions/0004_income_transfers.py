@@ -1,6 +1,6 @@
-"""Income.
+"""Income and securities transfers.
 
-Downgrading deletes every income activity with its detail.
+Downgrading deletes every income and transfer activity with its detail.
 """
 
 from typing import Any
@@ -22,6 +22,7 @@ INCOME = (
     "INTEREST",
     "OTHER_INCOME",
 )
+TRANSFERS = ("TRANSFER_IN", "TRANSFER_OUT")
 EVENT_TYPE_CHECK = "activities_event_type_check"
 SYMBOL_CHECK = "activities_symbol_check"
 
@@ -89,7 +90,7 @@ INCOME_SHAPES = (
 
 
 def upgrade() -> None:
-    _set_event_types(TRADES + INCOME)
+    _set_event_types(TRADES + INCOME + TRANSFERS)
     op.alter_column("activities", "symbol_id", nullable=True)
     op.create_check_constraint(
         SYMBOL_CHECK,
@@ -144,9 +145,33 @@ def upgrade() -> None:
         sa.CheckConstraint("fx_rate_source IN ('reported', 'market')"),
         *(sa.CheckConstraint(shape) for shape in INCOME_SHAPES),
     )
+    _detail(
+        "transfer_details",
+        TRANSFERS,
+        sa.Column("quantity", sa.Numeric(), nullable=False),
+        sa.Column("transferred_basis_amount", sa.Numeric()),
+        sa.Column("transferred_basis_currency", sa.String()),
+        sa.Column("original_acquisition_date", sa.String()),
+        sa.Column("counterparty_reference", sa.String()),
+        sa.Column("reported_market_value_amount", sa.Numeric()),
+        sa.Column("reported_market_value_currency", sa.String()),
+        _positive("quantity"),
+        _magnitude("transferred_basis_amount"),
+        _magnitude("reported_market_value_amount"),
+        _currency("transferred_basis_currency"),
+        _currency("reported_market_value_currency"),
+        _together("transferred_basis_amount", "transferred_basis_currency"),
+        _together("reported_market_value_amount", "reported_market_value_currency"),
+        sa.CheckConstraint(f"original_acquisition_date {PLAIN_DATE}"),
+        sa.CheckConstraint(
+            "counterparty_reference = btrim(counterparty_reference)"
+            " AND length(counterparty_reference) BETWEEN 1 AND 200"
+        ),
+    )
 
 
 def downgrade() -> None:
+    op.drop_table("transfer_details")
     op.drop_table("income_details")
     op.execute(f"DELETE FROM activities WHERE NOT {_in('event_type', TRADES)}")
     op.drop_constraint(SYMBOL_CHECK, "activities", type_="check")

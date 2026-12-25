@@ -24,6 +24,7 @@ from app.models import (
     PriceHistory,
     ProviderSymbol,
     TradeDetail,
+    TransferDetail,
     Watchlist,
     WatchlistItem,
 )
@@ -540,6 +541,57 @@ def test_an_activity_has_one_detail_and_a_detail_needs_its_activity(session: Ses
     )
     with pytest.raises(IntegrityError):
         session.flush()
+
+
+def _transfer(session: Session, **facts: object) -> None:
+    activity = _activity(session, event_type="TRANSFER_IN")
+    session.add(
+        TransferDetail(
+            **{
+                "activity_id": activity.id,
+                "event_type": "TRANSFER_IN",
+                "quantity": Decimal(10),
+                **facts,
+            }
+        )
+    )
+    session.flush()
+
+
+def test_a_transfer_keeps_its_optional_facts(session: Session) -> None:
+    _transfer(
+        session,
+        transferred_basis_amount=Decimal("1000.50"),
+        transferred_basis_currency="USD",
+        original_acquisition_date="2020-01-02",
+        counterparty_reference="From the old broker",
+        reported_market_value_amount=Decimal(1500),
+        reported_market_value_currency="CAD",
+    )
+
+
+@pytest.mark.parametrize(
+    "facts",
+    [
+        {"quantity": Decimal(0)},
+        {"quantity": Decimal("NaN")},
+        {"transferred_basis_amount": Decimal(-1), "transferred_basis_currency": "USD"},
+        {"transferred_basis_amount": Decimal(1)},
+        {"transferred_basis_currency": "USD"},
+        {"transferred_basis_amount": Decimal(1), "transferred_basis_currency": "EUR"},
+        {"reported_market_value_amount": Decimal(1)},
+        {"original_acquisition_date": "2020-1-2"},
+        {"counterparty_reference": " padded"},
+        {"counterparty_reference": ""},
+        {"counterparty_reference": "x" * 201},
+        {"event_type": "TRANSFER_OUT"},
+    ],
+)
+def test_the_database_refuses_a_bad_transfer_detail(
+    session: Session, facts: dict[str, object]
+) -> None:
+    with pytest.raises(IntegrityError):
+        _transfer(session, **facts)
 
 
 @pytest.mark.parametrize("name", ["", " TFSA", "x" * 101])
