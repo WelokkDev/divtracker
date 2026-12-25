@@ -10,7 +10,7 @@ type Selection<K> = {
 
 type DataTableProps<T, K> = {
   columns: readonly Column<T>[];
-  /** `undefined` while loading. */
+  /** `undefined` while loading. The caller shows its own empty state when nothing is filtered. */
   rows: readonly T[] | undefined;
   rowKey: (row: T) => K;
   sort?: readonly Sort[];
@@ -105,6 +105,13 @@ export function DataTable<T, K extends string | number>({
           </tr>
         </thead>
         <tbody className="divide-y">
+          {rows?.length === 0 && (
+            <tr>
+              <td colSpan={span} className="px-3 py-6 text-center text-muted-foreground">
+                Nothing matches these filters.
+              </td>
+            </tr>
+          )}
           {rows === undefined
             ? [0, 1, 2].map((row) => (
                 <tr key={row}>

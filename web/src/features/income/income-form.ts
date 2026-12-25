@@ -91,10 +91,14 @@ export type IncomeForm = {
   type: IncomeType;
   listing: Listing | null;
   date: string;
-  /** The payment's currency, and the default for an amount's own currency. */
-  currency: Currency;
+  /** `null` until chosen, when `paidIn` follows the security. */
+  currency: Currency | null;
   facts: Partial<Record<IncomeFact, string>>;
 };
+
+/** The payment's currency, and the default for an amount's own currency. */
+export const paidIn = (form: IncomeForm): Currency =>
+  form.currency ?? form.listing?.currency ?? "CAD";
 
 /** The request, or `null` until it can be sent. Facts the type does not carry, and blank ones,
  * are left out rather than sent as 0. */
@@ -113,19 +117,19 @@ export function incomeBody(form: IncomeForm): IncomeInput | null {
     event_type: form.type,
     date: form.date,
     symbol_id: form.listing ? makeSymbolId(form.listing.symbol, form.listing.currency) : undefined,
-    currency: shape.paid ? form.currency : undefined,
+    currency: shape.paid ? paidIn(form) : undefined,
   };
   for (const { fact, currency } of shape.amounts) {
     body[fact] = given(fact);
     if (currency && body[fact] !== undefined) {
-      body[currency] = given(currency) ?? form.currency;
+      body[currency] = given(currency) ?? paidIn(form);
     }
   }
   if (shape.dates) {
     body.ex_date = given("ex_date");
     body.pay_date = given("pay_date");
   }
-  if (shape.paid && form.currency === "USD") {
+  if (shape.paid && paidIn(form) === "USD") {
     body.fx_rate_to_cad = given("fx_rate_to_cad");
   }
   return body;

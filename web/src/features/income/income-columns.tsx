@@ -3,10 +3,11 @@ import type { Amount, Income } from "@/api/income";
 import { SymbolLink } from "@/components/symbol-link";
 import type { Column, Preset } from "@/components/table/table-config";
 import { Badge } from "@/components/ui/badge";
+import { CurrencyAmount } from "@/components/ui/currency-amount";
 import { Unavailable } from "@/components/ui/unavailable";
 import { Value } from "@/components/ui/value";
 import { TYPE_LABELS } from "@/features/income/income-form";
-import { formatAccount, formatMoney, formatPerShare, formatQuantity } from "@/lib/format";
+import { formatAccount, formatPerShare, formatQuantity } from "@/lib/format";
 import { numeric } from "@/lib/sort";
 
 const DISAGREES =
@@ -18,8 +19,7 @@ function AmountCell({ amount }: { amount: Amount | null }) {
   }
   return (
     <span title={amount.derived ? "Worked out from the other amounts" : undefined}>
-      {formatMoney(amount.value)}{" "}
-      <span className="text-xs text-muted-foreground">{amount.currency}</span>
+      <CurrencyAmount value={amount.value} currency={amount.currency} />
       {amount.derived && <span className="block text-xs text-muted-foreground">derived</span>}
     </span>
   );

@@ -18,7 +18,13 @@ import { ErrorText } from "@/components/ui/error-text";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { type IncomeForm, incomeBody, SHAPES, TYPE_LABELS } from "@/features/income/income-form";
+import {
+  type IncomeForm,
+  incomeBody,
+  paidIn,
+  SHAPES,
+  TYPE_LABELS,
+} from "@/features/income/income-form";
 import { latestDate, today } from "@/lib/dates";
 
 type RecordIncomeDialogProps = {
@@ -33,7 +39,7 @@ export function RecordIncomeDialog({ portfolios, onSaved, onClose }: RecordIncom
     type: "DIVIDEND",
     listing: null,
     date: today(),
-    currency: "CAD",
+    currency: null,
     facts: {},
   }));
   const record = useRecordIncome(onSaved);
@@ -98,9 +104,7 @@ export function RecordIncomeDialog({ portfolios, onSaved, onClose }: RecordIncom
           </p>
           <SymbolField
             listing={form.listing}
-            onChange={(listing) =>
-              setForm({ ...form, listing, currency: listing?.currency ?? form.currency })
-            }
+            onChange={(listing) => setForm({ ...form, listing })}
           />
         </div>
 
@@ -123,7 +127,7 @@ export function RecordIncomeDialog({ portfolios, onSaved, onClose }: RecordIncom
                 {(id) => (
                   <CurrencySelect
                     id={id}
-                    value={form.currency}
+                    value={paidIn(form)}
                     onChange={(value) => setForm({ ...form, currency: currency.parse(value) })}
                   />
                 )}
@@ -137,7 +141,7 @@ export function RecordIncomeDialog({ portfolios, onSaved, onClose }: RecordIncom
                 onChange={(value) => setFact(name, value)}
                 currency={
                   pair && {
-                    value: fact(pair) || form.currency,
+                    value: fact(pair) || paidIn(form),
                     onChange: (value) => setFact(pair, value),
                   }
                 }
@@ -145,7 +149,7 @@ export function RecordIncomeDialog({ portfolios, onSaved, onClose }: RecordIncom
             ))}
             {shape.dates && factDate("ex_date", "Ex-date")}
             {shape.dates && factDate("pay_date", "Pay date")}
-            {shape.paid && form.currency === "USD" && (
+            {shape.paid && paidIn(form) === "USD" && (
               <AmountField
                 label={optional("FX rate to CAD")}
                 value={fact("fx_rate_to_cad")}

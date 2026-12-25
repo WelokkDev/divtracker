@@ -32,7 +32,7 @@ export function HoldingsPage() {
   const portfolios = usePortfolios();
   const table = useTableConfig("holdings", HOLDING_COLUMNS, HOLDING_PRESETS);
   const data = holdings.data;
-  const filtered = query.accounts.length > 0 || query.currency !== undefined;
+  const filtered = query.accounts.length > 0 || query.currency !== undefined || query.includeClosed;
 
   const summary = data?.summary;
   return (
@@ -78,16 +78,12 @@ export function HoldingsPage() {
       </div>
 
       <ErrorText>{holdings.error?.message}</ErrorText>
-      {data?.holdings.length === 0 ? (
-        filtered || query.includeClosed ? (
-          <p className="text-sm text-muted-foreground">Nothing matches these filters.</p>
-        ) : (
-          <EmptyState
-            icon={Briefcase}
-            title="No open positions"
-            description={<Link to="/trades">Add a trade to get started</Link>}
-          />
-        )
+      {data?.holdings.length === 0 && !filtered ? (
+        <EmptyState
+          icon={Briefcase}
+          title="No open positions"
+          description={<Link to="/trades">Add a trade to get started</Link>}
+        />
       ) : (
         <DataTable
           columns={table.visible}
